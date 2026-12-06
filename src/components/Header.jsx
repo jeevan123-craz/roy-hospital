@@ -10,7 +10,12 @@ import {
 } from '../data/hospitalData';
 import { PeerlessLogo } from './BrandSvg';
 
-export default function Header({ selectedLocation, onSelectLocation }) {
+export default function Header({
+  selectedLocation,
+  onSelectLocation,
+  onOpenOpenLine,
+  openlineOnline,
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [locOpen, setLocOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -56,34 +61,52 @@ export default function Header({ selectedLocation, onSelectLocation }) {
             </a>
           </div>
 
-          <div className="location-dropdown" ref={locRef}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className="location-pill-btn"
-              onClick={() => setLocOpen((prev) => !prev)}
-              aria-expanded={locOpen}
+              className="openline-top-btn"
+              onClick={onOpenOpenLine}
+              title="Launch OpenLine AI Voice & SIM Call Line"
             >
-              <span>{selectedLocation === 'kolkata' ? 'Location' : currentLoc.name}</span>
-              <i className="fa-solid fa-caret-down" />
+              <span className={`openline-live-dot ${openlineOnline ? 'live' : ''}`} />
+              <i className="fa-solid fa-phone-volume" />
+              <span>OpenLine AI</span>
             </button>
-            {locOpen && (
-              <div className="location-menu" role="menu">
-                {LOCATIONS.map((loc) => (
-                  <button
-                    key={loc.id}
-                    type="button"
-                    className={loc.id === selectedLocation ? 'active' : ''}
-                    onClick={() => {
-                      onSelectLocation(loc.id);
-                      setLocOpen(false);
-                    }}
-                  >
-                    <span>{loc.name}</span>
-                    {loc.id === selectedLocation && <i className="fa-solid fa-check" />}
-                  </button>
-                ))}
-              </div>
-            )}
+
+            <Link to="/admin" className="admin-top-btn" title="Open Hospital Admin Portal">
+              <i className="fa-solid fa-shield-halved" />
+              <span>Admin</span>
+            </Link>
+
+            <div className="location-dropdown" ref={locRef}>
+              <button
+                type="button"
+                className="location-pill-btn"
+                onClick={() => setLocOpen((prev) => !prev)}
+                aria-expanded={locOpen}
+              >
+                <span>{selectedLocation === 'kolkata' ? 'Location' : currentLoc.name}</span>
+                <i className="fa-solid fa-caret-down" />
+              </button>
+              {locOpen && (
+                <div className="location-menu" role="menu">
+                  {LOCATIONS.map((loc) => (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      className={loc.id === selectedLocation ? 'active' : ''}
+                      onClick={() => {
+                        onSelectLocation(loc.id);
+                        setLocOpen(false);
+                      }}
+                    >
+                      <span>{loc.name}</span>
+                      {loc.id === selectedLocation && <i className="fa-solid fa-check" />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -283,6 +306,7 @@ export default function Header({ selectedLocation, onSelectLocation }) {
                 { label: 'Gallery', to: '/gallery' },
                 { label: 'Blogs', to: '/blogs' },
                 { label: 'Contact Us', to: '/contact' },
+                { label: 'Admin Portal', to: '/admin' },
               ].map((link) => (
                 <Link
                   key={link.to}
@@ -298,6 +322,31 @@ export default function Header({ selectedLocation, onSelectLocation }) {
                   {link.label}
                 </Link>
               ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenOpenLine?.();
+                }}
+                style={{
+                  marginTop: 10,
+                  padding: '10px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: '#193d81',
+                  color: '#fff',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                }}
+              >
+                <i className="fa-solid fa-phone-volume" />
+                OpenLine AI Voice Line
+              </button>
             </div>
           </nav>
         </>

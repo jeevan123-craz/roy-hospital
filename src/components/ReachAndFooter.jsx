@@ -200,7 +200,7 @@ export function ReachOutSection({ locationInfo }) {
   );
 }
 
-export function Footer({ locationInfo }) {
+export function Footer({ locationInfo, onOpenOpenLine }) {
   return (
     <footer>
       <div className="top-footer">
@@ -230,6 +230,24 @@ export function Footer({ locationInfo }) {
                 <li><Link to="/corporate-tie-up">Corporate Tie-up</Link></li>
                 <li><Link to="/career">Career</Link></li>
                 <li><Link to="/appointment-request">Appointment Request</Link></li>
+                <li><Link to="/admin">Admin &amp; MedGuard Portal</Link></li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={onOpenOpenLine}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#e4a400',
+                      fontWeight: 600,
+                      fontSize: 14,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    OpenLine AI Voice Call
+                  </button>
+                </li>
                 <li><Link to="/about/csr-policy">Privacy Policy</Link></li>
               </ul>
             </div>
