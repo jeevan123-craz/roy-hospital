@@ -1,3 +1,4 @@
+import './env.js';
 import express from 'express';
 import http from 'http';
 import crypto from 'crypto';
@@ -53,7 +54,7 @@ import {
 } from './voiceService.js';
 import { startCronJobs } from './cronJobs.js';
 
-const PORT = Number(process.env.PORT) || 3001;
+const PORT = Number(process.env.PORT) || 3000;
 const ADMIN_PASSWORDS = [process.env.ADMIN_PASSWORD, 'roy123', 'medguard123'].filter(Boolean);
 const SESSION_SECRET = process.env.SESSION_SECRET || 'roy-hospital-admin-secret-2026';
 
@@ -735,6 +736,108 @@ app.post('/api/whatsapp/send', requireAdmin, async (req, res) => {
   }
   const out = await whatsappBot.sendDirectMessage(targetPhone.trim(), finalMessage.trim());
   res.json(out);
+});
+
+// ==================== OPENLINE VOICE CALL WEBHOOK ACTION ====================
+app.post('/api/phone-call-action', async (req, res) => {
+  const { action, patientName, phone, time, doctorName, reason, email, oldTime } = req.body || {};
+  const db = readDb();
+
+  if (action === 'book') {
+    const cleanPhone = String(phone || 'Cellular Call').trim();
+    const docName = (doctorName || 'Dr. SWAPAN KUMAR PAUL').trim();
+    const parsedTime = new Date(time || Date.now() + 86400000);
+    const isValid = !Number.isNaN(parsedTime.getTime());
+    const dateStr = isValid ? parsedTime.toISOString().slice(0, 10) : new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const slotStr = isValid
+      ? parsedTime.toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
+      : String(time || '10:15 AM');
+
+    const booking = {
+      id: `RH-${Math.floor(100000 + Math.random() * 900000)}`,
+      doctorId: 'voice-booked',
+      doctorName: docName,
+      department: 'GENERAL MEDICINE',
+      date: dateStr,
+      slot: slotStr,
+      patientName: (patientName || 'Phone Caller').trim(),
+      phone: cleanPhone,
+      email: (email || '').trim(),
+      reason: (reason || 'Voice AI Appointment').trim(),
+      consultType: 'In-Person OPD',
+      fee: 800,
+      source: 'OpenLine Voice AI',
+      status: 'Confirmed',
+      calendarEventId: '',
+      sheetSynced: false,
+      createdAt: new Date().toISOString(),
+    };
+    booking.calendarUrl = buildGoogleCalendarUrl(booking);
+    const calRes = await bookCalendarEvent(booking).catch(() => ({ synced: false }));
+    if (calRes.synced && calRes.eventId) booking.calendarEventId = calRes.eventId;
+
+    db.bookings.unshift(booking);
+    appendLog(db, {
+      source: 'OpenLine Voice AI',
+      type: 'booking',
+      title: `Voice Call Booking #${booking.id}`,
+      message: `${booking.patientName} (${cleanPhone}) booked with ${docName} for ${dateStr} at ${slotStr}.`,
+    });
+    writeDb(db);
+    void logAppointmentToSheet(booking).catch(() => {});
+    if (booking.email) void sendAppointmentConfirmation(booking.email, booking).catch(() => {});
+    return res.json({ success: true, booking, message: `Appointment confirmed with ${docName} on ${dateStr} at ${slotStr}. Token ${booking.id}.` });
+  }
+
+  if (action === 'cancel') {
+    const needle = String(patientName || '').trim().toLowerCase();
+    const target = db.bookings.find(
+      (b) => b.status !== 'Cancelled' && ((needle && b.patientName.toLowerCase().includes(needle)) || (phone && b.phone.includes(String(phone).slice(-10))))
+    );
+    if (!target) return res.status(404).json({ error: 'No matching active appointment found to cancel.' });
+    target.status = 'Cancelled';
+    target.cancelledAt = new Date().toISOString();
+    appendLog(db, {
+      source: 'OpenLine Voice AI',
+      type: 'cancel',
+      title: `Voice Cancelled #${target.id}`,
+      message: `Cancelled ${target.patientName}'s appointment.`,
+    });
+    writeDb(db);
+    if (target.calendarEventId) void cancelCalendarEvent(target.calendarEventId).catch(() => {});
+    void updateAppointmentInSheet(target).catch(() => {});
+    return res.json({ success: true, message: `Cancelled appointment for ${target.patientName}.` });
+  }
+
+  if (action === 'reschedule') {
+    const needle = String(patientName || '').trim().toLowerCase();
+    const target = db.bookings.find(
+      (b) => b.status !== 'Cancelled' && ((needle && b.patientName.toLowerCase().includes(needle)) || (phone && b.phone.includes(String(phone).slice(-10))))
+    );
+    if (!target) return res.status(404).json({ error: 'No active appointment found to reschedule.' });
+    const parsedTime = new Date(time || Date.now() + 86400000);
+    if (!Number.isNaN(parsedTime.getTime())) {
+      target.date = parsedTime.toISOString().slice(0, 10);
+      target.slot = parsedTime.toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true });
+    }
+    target.updatedAt = new Date().toISOString();
+    writeDb(db);
+    void updateAppointmentInSheet(target).catch(() => {});
+    return res.json({ success: true, message: `Rescheduled ${target.patientName} to ${target.date} at ${target.slot}.` });
+  }
+
+  if (action === 'send_location') {
+    appendLog(db, {
+      source: 'OpenLine Voice AI',
+      type: 'calls',
+      title: 'Shared Hospital Location',
+      message: `Requested hospital address/directions for ${patientName || phone || 'caller'}.`,
+    });
+    writeDb(db);
+    return res.json({ success: true, message: 'Roy Hospital is at 142 E.M. Bypass, Panchasayar, Kolkata 700094.' });
+  }
+
+  return res.status(400).json({ error: 'Unsupported phone-call-action.' });
 });
 
 // ==================== OPENLINE & ELEVENLABS VOICE STUDIO ====================

@@ -3,15 +3,15 @@ import { getAuthClient } from './googleAuth.js';
 import { readDb, writeDb } from './dbStore.js';
 
 export const SHEET_HEADERS = {
-  Appointments: [
+  Roy_Appointments: [
     'BookingID', 'Timestamp', 'PatientName', 'Phone', 'Email',
     'DoctorID', 'DoctorName', 'Department', 'Date', 'Slot',
     'Status', 'ConsultType', 'Reason', 'Source', 'CalendarEventID', 'Fee',
   ],
-  Enquiries: ['EnquiryID', 'Timestamp', 'Name', 'Phone', 'Email', 'Subject', 'Message', 'Type', 'Status'],
-  Prescriptions: ['RxID', 'Timestamp', 'PatientName', 'PatientEmail', 'DoctorName', 'Diagnosis', 'MedicinesJSON', 'Notes'],
-  Calls: ['CallID', 'Timestamp', 'PatientName', 'Phone', 'CallType', 'Status', 'Provider', 'DurationSec', 'TranscriptJSON'],
-  SMS: ['SmsID', 'Timestamp', 'Phone', 'PatientName', 'Message', 'Type', 'Provider', 'Status'],
+  Roy_Enquiries: ['EnquiryID', 'Timestamp', 'Name', 'Phone', 'Email', 'Subject', 'Message', 'Type', 'Status'],
+  Roy_Prescriptions: ['RxID', 'Timestamp', 'PatientName', 'PatientEmail', 'DoctorName', 'Diagnosis', 'MedicinesJSON', 'Notes'],
+  Roy_Calls: ['CallID', 'Timestamp', 'PatientName', 'Phone', 'CallType', 'Status', 'Provider', 'DurationSec', 'TranscriptJSON'],
+  Roy_SMS: ['SmsID', 'Timestamp', 'Phone', 'PatientName', 'Message', 'Type', 'Provider', 'Status'],
 };
 
 function getSheetsApi() {
@@ -119,6 +119,14 @@ async function postToAppsScript(webAppUrl, payload) {
   return true;
 }
 
+const ensuredSheets = new Set();
+
+async function ensureOnce(sheetsApi, spreadsheetId) {
+  if (ensuredSheets.has(spreadsheetId)) return;
+  await ensureWorksheetTabs(sheetsApi, spreadsheetId);
+  ensuredSheets.add(spreadsheetId);
+}
+
 async function appendSheetRow(tabName, rowValues, appsScriptEvent) {
   const cfg = getSheetConfig();
   if (cfg.webAppUrl) {
@@ -136,6 +144,7 @@ async function appendSheetRow(tabName, rowValues, appsScriptEvent) {
   }
 
   try {
+    await ensureOnce(sheetsApi, cfg.spreadsheetId);
     const headers = SHEET_HEADERS[tabName];
     const endCol = String.fromCharCode(64 + headers.length);
     await sheetsApi.spreadsheets.values.append({
@@ -176,9 +185,9 @@ export function appointmentToRow(b) {
 }
 
 export async function logAppointmentToSheet(booking) {
-  return appendSheetRow('Appointments', appointmentToRow(booking), {
+  return appendSheetRow('Roy_Appointments', appointmentToRow(booking), {
     action: 'upsert_appointment',
-    tab: 'Appointments',
+    tab: 'Roy_Appointments',
     record: booking,
     row: appointmentToRow(booking),
   });
@@ -190,7 +199,7 @@ export async function updateAppointmentInSheet(booking) {
     try {
       await postToAppsScript(cfg.webAppUrl, {
         action: 'upsert_appointment',
-        tab: 'Appointments',
+        tab: 'Roy_Appointments',
         record: booking,
         row: appointmentToRow(booking),
       });
@@ -200,16 +209,17 @@ export async function updateAppointmentInSheet(booking) {
   const sheetsApi = getSheetsApi();
   if (!sheetsApi || !cfg.spreadsheetId) return false;
   try {
+    await ensureOnce(sheetsApi, cfg.spreadsheetId);
     const res = await sheetsApi.spreadsheets.values.get({
       spreadsheetId: cfg.spreadsheetId,
-      range: 'Appointments!A:P',
+      range: 'Roy_Appointments!A:P',
     });
     const rows = res.data.values || [];
     const rowIndex = rows.findIndex((r, i) => i > 0 && r[0] === booking.id);
     if (rowIndex > 0) {
       await sheetsApi.spreadsheets.values.update({
         spreadsheetId: cfg.spreadsheetId,
-        range: `Appointments!A${rowIndex + 1}:P${rowIndex + 1}`,
+        range: `Roy_Appointments!A${rowIndex + 1}:P${rowIndex + 1}`,
         valueInputOption: 'USER_ENTERED',
         requestBody: { values: [appointmentToRow(booking)] },
       });
@@ -236,7 +246,7 @@ export async function logEnquiryToSheet(enq) {
     enq.type || 'Enquiry',
     enq.status || 'Open',
   ];
-  return appendSheetRow('Enquiries', row, { action: 'append_enquiry', tab: 'Enquiries', record: enq, row });
+  return appendSheetRow('Roy_Enquiries', row, { action: 'append_enquiry', tab: 'Roy_Enquiries', record: enq, row });
 }
 
 export async function logPrescriptionToSheet(rx) {
@@ -250,7 +260,7 @@ export async function logPrescriptionToSheet(rx) {
     JSON.stringify(rx.medicines || []),
     rx.notes || '',
   ];
-  return appendSheetRow('Prescriptions', row, { action: 'append_prescription', tab: 'Prescriptions', record: rx, row });
+  return appendSheetRow('Roy_Prescriptions', row, { action: 'append_prescription', tab: 'Roy_Prescriptions', record: rx, row });
 }
 
 export async function logCallToSheet(call) {
@@ -265,7 +275,7 @@ export async function logCallToSheet(call) {
     call.durationSec || 0,
     JSON.stringify(call.transcriptLines || []),
   ];
-  return appendSheetRow('Calls', row, { action: 'append_call', tab: 'Calls', record: call, row });
+  return appendSheetRow('Roy_Calls', row, { action: 'append_call', tab: 'Roy_Calls', record: call, row });
 }
 
 export async function logSmsToSheet(sms) {
@@ -279,7 +289,7 @@ export async function logSmsToSheet(sms) {
     sms.provider || '',
     sms.status || '',
   ];
-  return appendSheetRow('SMS', row, { action: 'append_sms', tab: 'SMS', record: sms, row });
+  return appendSheetRow('Roy_SMS', row, { action: 'append_sms', tab: 'Roy_SMS', record: sms, row });
 }
 
 export async function readAllFromGoogleSheets() {
@@ -299,8 +309,8 @@ export async function readAllFromGoogleSheets() {
     throw new Error('Configure a Google Spreadsheet ID + OAuth (or Apps Script WebApp URL) first.');
   }
 
-  await ensureWorksheetTabs(sheetsApi, cfg.spreadsheetId);
-  const ranges = ['Appointments!A:P', 'Enquiries!A:I', 'Prescriptions!A:H', 'Calls!A:I', 'SMS!A:H'];
+  await ensureOnce(sheetsApi, cfg.spreadsheetId);
+  const ranges = ['Roy_Appointments!A:P', 'Roy_Enquiries!A:I', 'Roy_Prescriptions!A:H', 'Roy_Calls!A:I', 'Roy_SMS!A:H'];
   const resp = await sheetsApi.spreadsheets.values.batchGet({
     spreadsheetId: cfg.spreadsheetId,
     ranges,
@@ -430,34 +440,34 @@ export async function pushAllToGoogleSheets(db) {
 
   const updates = [
     {
-      range: 'Appointments!A:P',
-      values: [SHEET_HEADERS.Appointments, ...db.bookings.map(appointmentToRow)],
+      range: 'Roy_Appointments!A:P',
+      values: [SHEET_HEADERS.Roy_Appointments, ...db.bookings.map(appointmentToRow)],
     },
     {
-      range: 'Enquiries!A:I',
+      range: 'Roy_Enquiries!A:I',
       values: [
-        SHEET_HEADERS.Enquiries,
+        SHEET_HEADERS.Roy_Enquiries,
         ...db.enquiries.map((e) => [e.id, e.createdAt, e.name, e.phone, e.email || '', e.subject || '', e.message || '', e.type || '', e.status || 'Open']),
       ],
     },
     {
-      range: 'Prescriptions!A:H',
+      range: 'Roy_Prescriptions!A:H',
       values: [
-        SHEET_HEADERS.Prescriptions,
+        SHEET_HEADERS.Roy_Prescriptions,
         ...db.prescriptions.map((p) => [p.id, p.createdAt, p.patientName, p.patientEmail || '', p.doctorName || '', p.diagnosis || '', JSON.stringify(p.medicines || []), p.notes || '']),
       ],
     },
     {
-      range: 'Calls!A:I',
+      range: 'Roy_Calls!A:I',
       values: [
-        SHEET_HEADERS.Calls,
+        SHEET_HEADERS.Roy_Calls,
         ...db.calls.map((c) => [c.id, c.timestamp, c.patientName, c.phone, c.callType || '', c.status || '', c.provider || '', c.durationSec || 0, JSON.stringify(c.transcriptLines || [])]),
       ],
     },
     {
-      range: 'SMS!A:H',
+      range: 'Roy_SMS!A:H',
       values: [
-        SHEET_HEADERS.SMS,
+        SHEET_HEADERS.Roy_SMS,
         ...(db.smsLogs || []).map((s) => [s.id, s.timestamp, s.phone, s.patientName || '', s.message || '', s.type || '', s.provider || '', s.status || '']),
       ],
     },
