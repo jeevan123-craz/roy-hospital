@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import { CONSULTANTS, LOCATIONS } from '../data/hospitalData';
-import { getDoctorSlotsWithAvailability } from '../data/medguardStore';
+import {
+  fetchDoctorTakenSlots,
+  lookupPatientAppointments,
+  createAppointmentApi,
+  cancelAppointmentApi,
+  submitEnquiryApi,
+  fetchPatientPrescriptions,
+  triggerOpenLineCallApi,
+} from '../data/medguardStore';
 import { PixiHealthBadge } from './BrandSvg';
 
 export function StickyAppointmentTab({ onBookClick }) {
@@ -14,35 +21,57 @@ export function StickyAppointmentTab({ onBookClick }) {
   );
 }
 
-export function PixiHealthChatbot({
-  onBookClick,
-  onOpenOpenLine,
-  onQuickBook,
-}) {
+export function PixiHealthChatbot({ onBookClick, onOpenOpenLine }) {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [voiceActive, setVoiceActive] = useState(false);
   const [showQuickBook, setShowQuickBook] = useState(false);
   const [qbDoctorId, setQbDoctorId] = useState(CONSULTANTS[0].id);
   const [qbDate, setQbDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
-  const [qbSlot, setQbSlot] = useState('10:00 AM');
+  const qbDoctor = CONSULTANTS.find((c) => c.id === qbDoctorId) || CONSULTANTS[0];
+  const qbSlots = qbDoctor.slots || ['09:30 AM', '10:15 AM', '11:00 AM', '12:00 PM'];
+  const [qbSlot, setQbSlot] = useState(qbSlots[0]);
+  const [qbTakenSlots, setQbTakenSlots] = useState([]);
   const [qbName, setQbName] = useState('');
   const [qbPhone, setQbPhone] = useState('');
   const [qbReason, setQbReason] = useState('');
+  const [qbError, setQbError] = useState('');
   const recognitionRef = useRef(null);
+
+  useEffect(() => {
+    const doc = CONSULTANTS.find((c) => c.id === qbDoctorId) || CONSULTANTS[0];
+    const list = doc.slots || ['09:30 AM', '10:15 AM', '11:00 AM', '12:00 PM'];
+    let cancelled = false;
+    fetchDoctorTakenSlots(qbDoctorId, qbDate)
+      .then((taken) => {
+        if (cancelled) return;
+        setQbTakenSlots(taken || []);
+        const firstFree = list.find((s) => !(taken || []).includes(s));
+        setQbSlot(firstFree || list[0]);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setQbTakenSlots([]);
+          setQbSlot(list[0]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [qbDoctorId, qbDate, open]);
 
   const [messages, setMessages] = useState([
     {
       sender: 'bot',
-      text: 'Hello! I am CareBot (MedGuard AI Receptionist) at Roy Hospital. Ask me about doctors, book an OPD slot directly here, or request an OpenLine AI voice call!',
+      text: 'Hello! I am CareBot (MedGuard AI Receptionist) at Roy Hospital. Ask me about doctors, book a real OPD slot directly here, check bookings with your phone/token (RH-...), or request an OpenLine call!',
     },
   ]);
 
   const quickReplies = [
     'Quick Book OPD Slot',
+    'Lookup My Booking',
     'OpenLine AI Call',
     'Emergency Helpline',
-    'Download Lab Reports',
   ];
 
   const speakReply = (text) => {
@@ -55,28 +84,56 @@ export function PixiHealthChatbot({
     } catch (_) {}
   };
 
-  const replyForQuery = (q) => {
-    const lower = q.toLowerCase();
+  const replyForQuery = async (q) => {
+    const trimmed = q.trim();
+    const lower = trimmed.toLowerCase();
+
+    const tokenMatch = trimmed.match(/\bRH-\d+\b/i);
+    const phoneMatch = trimmed.match(/\b\d{10}\b/);
+    if (tokenMatch || phoneMatch) {
+      const key = (tokenMatch ? tokenMatch[0] : phoneMatch[0]).toUpperCase();
+      try {
+        const list = await lookupPatientAppointments(key);
+        if (!list.length) {
+          return `No Roy Hospital appointments found matching "${key}".`;
+        }
+        const summary = list
+          .slice(0, 3)
+          .map((a) => `#${a.id} · ${a.doctorName} on ${a.date} at ${a.slot} (${a.status})`)
+          .join(' | ');
+        return `Live Booking Records (${list.length}): ${summary}`;
+      } catch (err) {
+        return `Unable to reach appointment lookup right now: ${err.message}`;
+      }
+    }
+
+    if (
+      lower.includes('lookup') ||
+      lower.includes('my booking') ||
+      lower.includes('check appointment') ||
+      lower.includes('status') ||
+      lower.includes('find booking') ||
+      lower.includes('token')
+    ) {
+      return 'Please type your 10-digit mobile number or Booking Token (e.g. RH-123456) and I will fetch your live appointment from Roy Hospital database.';
+    }
     if (lower.includes('openline') || lower.includes('call back') || lower.includes('voice')) {
-      return 'OpenLine Cellular AI Gateway is active! Click "Launch OpenLine Call" below or enter your phone in the OpenLine dialer for an instant AI voice callback.';
+      return 'Click "OpenLine AI Call" to dial via our physical SIM telephony gateway when connected!';
     }
     if (lower.includes('emergency') || lower.includes('ambulance')) {
-      return 'For 24x7 Emergency & Ambulance assistance in Kolkata, please dial +91 98300 54108 immediately. Our Trauma Care wing is open round the clock.';
+      return 'For 24x7 Emergency & Ambulance assistance in Kolkata, dial +91 98300 54108 immediately.';
     }
     if (lower.includes('report') || lower.includes('lab')) {
-      return 'You can download NABL diagnostic & pathology reports directly from our Reports Download portal using your UHID and Lab Reference Number.';
-    }
-    if (lower.includes('international')) {
-      return 'Our International Patient Helpdesk is reachable on +91 98300 62450 (WhatsApp, 9am–6pm) or globaldesk@royhospital.org for visa assistance, airport transfers, and packages.';
+      return 'You can look up issued prescriptions and consultation records on the Reports Download page.';
     }
     if (lower.includes('book') || lower.includes('appointment') || lower.includes('slot') || lower.includes('doctor')) {
       setShowQuickBook(true);
-      return 'I have opened our MedGuard Instant Slot Booking card below! Pick a specialist, date, and available time slot, or open the full Specialist Directory.';
+      return 'I have opened our real-time OPD booking form below. Choose a specialist, date, and free slot to save directly to Roy Hospital!';
     }
-    return 'Thank you for your query! Our patient care team at 142 E.M. Bypass, Panchasayar, Kolkata (033 2450 7700) can guide you with specialist schedules, health check-ups, and inpatient billing.';
+    return 'Thank you for contacting Roy Hospital (142 E.M. Bypass, Panchasayar, Kolkata · 033 2450 7700). Share a 10-digit phone or RH-token to check a booking, or tap Quick Book OPD Slot.';
   };
 
-  const sendMessage = (text) => {
+  const sendMessage = async (text) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (trimmed === 'OpenLine AI Call') {
@@ -84,14 +141,11 @@ export function PixiHealthChatbot({
       onOpenOpenLine?.();
       return;
     }
-    const botText = replyForQuery(trimmed);
-    setMessages((prev) => [
-      ...prev,
-      { sender: 'user', text: trimmed },
-      { sender: 'bot', text: botText },
-    ]);
-    if (voiceActive) speakReply(botText);
     setInput('');
+    setMessages((prev) => [...prev, { sender: 'user', text: trimmed }]);
+    const botText = await replyForQuery(trimmed);
+    setMessages((prev) => [...prev, { sender: 'bot', text: botText }]);
+    if (voiceActive) speakReply(botText);
   };
 
   const toggleVoiceInput = () => {
@@ -99,10 +153,7 @@ export function PixiHealthChatbot({
     if (!SpeechRec) {
       setMessages((prev) => [
         ...prev,
-        {
-          sender: 'bot',
-          text: 'Voice mic requires Chrome/Edge Web Speech API, or you can type below / launch OpenLine SIM Voice Call!',
-        },
+        { sender: 'bot', text: 'Voice microphone requires a browser supporting Web Speech API.' },
       ]);
       return;
     }
@@ -125,28 +176,33 @@ export function PixiHealthChatbot({
     rec.start();
   };
 
-  const handleQuickBookSubmit = (e) => {
+  const handleQuickBookSubmit = async (e) => {
     e.preventDefault();
+    setQbError('');
     const doc = CONSULTANTS.find((c) => c.id === qbDoctorId) || CONSULTANTS[0];
-    if (!qbName.trim() || !qbPhone.trim()) return;
-    const booking = onQuickBook?.({
-      doctor: doc,
-      date: qbDate,
-      slot: qbSlot,
-      patientName: qbName.trim(),
-      phone: qbPhone.trim(),
-      email: '',
-      reason: qbReason.trim() || 'AI Receptionist OPD Consultation',
-      consultType: 'In-Person OPD',
-      source: 'AI Receptionist',
-    });
-    const confirmMsg = `Confirmed! Ref #${booking?.id || 'RH-BOOKED'} with ${doc.name} on ${qbDate} at ${qbSlot} for ${qbName.trim()}. Synced to Admin Dashboard!`;
-    setMessages((prev) => [...prev, { sender: 'bot', text: confirmMsg }]);
-    if (voiceActive) speakReply(confirmMsg);
-    setShowQuickBook(false);
-    setQbName('');
-    setQbPhone('');
-    setQbReason('');
+    try {
+      const data = await createAppointmentApi({
+        doctorId: doc.id,
+        doctorName: doc.name,
+        department: doc.department,
+        date: qbDate,
+        slot: qbSlot,
+        patientName: qbName.trim(),
+        phone: qbPhone.trim(),
+        reason: qbReason.trim() || 'AI Receptionist OPD Consultation',
+        consultType: 'In-Person OPD',
+        source: 'AI Receptionist',
+      });
+      const confirmMsg = `Confirmed! Token #${data.booking.id} with ${doc.name} on ${qbDate} at ${qbSlot} for ${qbName.trim()}. Saved in hospital database!`;
+      setMessages((prev) => [...prev, { sender: 'bot', text: confirmMsg }]);
+      if (voiceActive) speakReply(confirmMsg);
+      setShowQuickBook(false);
+      setQbName('');
+      setQbPhone('');
+      setQbReason('');
+    } catch (err) {
+      setQbError(err.message);
+    }
   };
 
   return (
@@ -180,7 +236,7 @@ export function PixiHealthChatbot({
                   Roy CareBot · MedGuard AI
                 </div>
                 <div style={{ fontSize: 12, opacity: 0.85 }}>
-                  AI Voice &amp; Instant Booking Receptionist
+                  Real-Time OPD &amp; Voice Receptionist
                 </div>
               </div>
             </div>
@@ -268,7 +324,6 @@ export function PixiHealthChatbot({
                   padding: 14,
                   display: 'grid',
                   gap: 8,
-                  boxShadow: '0 6px 18px rgba(25,61,129,0.08)',
                 }}
               >
                 <div style={{ fontWeight: 700, fontSize: 13.5, color: '#193d81' }}>
@@ -301,11 +356,14 @@ export function PixiHealthChatbot({
                     value={qbSlot}
                     onChange={(e) => setQbSlot(e.target.value)}
                   >
-                    <option>09:00 AM</option>
-                    <option>10:00 AM</option>
-                    <option>11:30 AM</option>
-                    <option>02:00 PM</option>
-                    <option>04:00 PM</option>
+                    {qbSlots.map((slotOpt) => {
+                      const taken = qbTakenSlots.includes(slotOpt);
+                      return (
+                        <option key={slotOpt} value={slotOpt} disabled={taken}>
+                          {slotOpt}{taken ? ' (Booked)' : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <input
@@ -335,6 +393,9 @@ export function PixiHealthChatbot({
                   value={qbReason}
                   onChange={(e) => setQbReason(e.target.value)}
                 />
+                {qbError && (
+                  <div style={{ fontSize: 12, color: '#b90808', fontWeight: 600 }}>{qbError}</div>
+                )}
                 <button type="submit" className="btn2" style={{ padding: '8px 14px', fontSize: 13 }}>
                   Confirm Instant Booking
                 </button>
@@ -431,45 +492,44 @@ export function PixiHealthChatbot({
   );
 }
 
-export function OpenLineModal({
-  open,
-  onClose,
-  gatewayStatus,
-  onPlaceCall,
-  recentCalls = [],
-}) {
+export function OpenLineModal({ open, onClose, gatewayStatus, onRefreshStatus }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [reason, setReason] = useState('OPD Appointment Confirmation');
-  const [callState, setCallState] = useState(null);
+  const [reason, setReason] = useState('OPD Appointment Confirmation & Booking');
+  const [language, setLanguage] = useState('bilingual-ta-en');
+  const [calling, setCalling] = useState(false);
+  const [callResult, setCallResult] = useState(null);
+  const [callError, setCallError] = useState('');
 
   if (!open) return null;
 
   const handleCallSubmit = async (e) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim()) return;
-    setCallState({ status: 'dialing', patientName: name.trim(), phone: phone.trim() });
-    const res = await onPlaceCall?.({
-      patientName: name.trim(),
-      phone: phone.trim(),
-      reason,
-    });
-    setTimeout(() => {
-      setCallState({
-        status: 'connected',
+    setCalling(true);
+    setCallError('');
+    setCallResult(null);
+    try {
+      const res = await triggerOpenLineCallApi({
         patientName: name.trim(),
         phone: phone.trim(),
-        callId: res?.callId || 'OL-CALL',
-        provider: res?.provider || 'OpenLine SIM Bridge',
+        reason,
+        language,
       });
-    }, 900);
+      setCallResult(res.call);
+      setName('');
+      setPhone('');
+    } catch (err) {
+      setCallError(err.message);
+    } finally {
+      setCalling(false);
+    }
   };
 
   return (
     <div className="ph-modal-backdrop" onClick={onClose}>
       <div
         className="dir-modal-card"
-        style={{ maxWidth: 640 }}
+        style={{ maxWidth: 620 }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -477,9 +537,11 @@ export function OpenLineModal({
       >
         <div className="dir-modal-header" style={{ background: 'linear-gradient(120deg, #122c5c 0%, #193d81 100%)' }}>
           <div>
-            <h3>OpenLine · Cellular AI Reception Line</h3>
+            <h3>OpenLine · Live Cellular SIM Voice Line</h3>
             <p>
-              Physical SIM Voice Bridge ({gatewayStatus?.online ? 'Hardware Online' : 'Interactive Virtual Bridge'}) · Port 8989
+              {gatewayStatus?.online
+                ? `Connected to ${gatewayStatus.activeDevice?.name || 'SIM Gateway'} (${gatewayStatus.url})`
+                : `Gateway Offline (${gatewayStatus?.url || 'http://127.0.0.1:8989'})`}
             </p>
           </div>
           <button type="button" className="dir-modal-close" onClick={onClose} aria-label="Close">
@@ -489,44 +551,64 @@ export function OpenLineModal({
 
         <div className="dir-modal-body">
           <div className="openline-chips-row">
-            <span className="openline-chip active">
-              <span className="openline-dot-green" /> {gatewayStatus?.device?.name || 'Nothing Phone (2a)'}
+            <span className={`openline-chip ${gatewayStatus?.online ? 'active' : ''}`}>
+              <span
+                className="openline-dot-green"
+                style={!gatewayStatus?.online ? { background: '#f59e0b', boxShadow: 'none' } : undefined}
+              />
+              {gatewayStatus?.online ? 'Hardware SIM Online' : 'Hardware Offline'}
             </span>
-            <span className="openline-chip">{gatewayStatus?.device?.carrier || 'JIO 4G SIM'}</span>
-            <span className="openline-chip">16 kHz Full-Duplex PCM</span>
-            <span className="openline-chip">MedGuard AI Voice</span>
+            <span className="openline-chip">URL: {gatewayStatus?.url || 'http://127.0.0.1:8989'}</span>
+            <button
+              type="button"
+              onClick={onRefreshStatus}
+              style={{
+                background: 'none',
+                border: '1px solid #cbd9f6',
+                borderRadius: 999,
+                padding: '5px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                color: '#193d81',
+                cursor: 'pointer',
+              }}
+            >
+              🔄 Check Status
+            </button>
           </div>
 
-          {callState ? (
+          {!gatewayStatus?.online && gatewayStatus?.error && (
+            <div
+              style={{
+                background: '#fff6e0',
+                border: '1px solid #f5d78c',
+                borderRadius: 10,
+                padding: '10px 14px',
+                fontSize: 12.5,
+                color: '#6e4e00',
+                marginBottom: 14,
+              }}
+            >
+              <strong>Gateway Notice:</strong> {gatewayStatus.error}. For 24x7 emergency help, call +91 98300 54108 directly.
+            </div>
+          )}
+
+          {callResult ? (
             <div className="openline-active-box">
               <div className="openline-pulse-ring">
                 <i className="fa-solid fa-phone-volume" />
               </div>
-              <h4>
-                {callState.status === 'dialing'
-                  ? `Dialing ${callState.phone} via OpenLine SIM...`
-                  : `AI Voice Call Active with ${callState.patientName}`}
-              </h4>
+              <h4>Call Initiated to {callResult.patientName}</h4>
               <p>
-                {callState.status === 'dialing'
-                  ? 'Bridging cellular audio stream with Roy Hospital AI Receptionist...'
-                  : `Ref ${callState.callId} · ${callState.provider} · Logged in Admin SIM Recordings.`}
+                Call ID: <strong>{callResult.id}</strong> · Dialed {callResult.phone} via {callResult.provider}.
               </p>
               <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 14 }}>
-                <button
-                  type="button"
-                  className="btn1"
-                  onClick={() => {
-                    setCallState(null);
-                    setName('');
-                    setPhone('');
-                  }}
-                >
+                <button type="button" className="btn1" onClick={() => setCallResult(null)}>
                   Place Another Call
                 </button>
-                <Link to="/admin" className="btn2" onClick={onClose}>
-                  View Call in Admin →
-                </Link>
+                <button type="button" className="btn2" onClick={onClose}>
+                  Close
+                </button>
               </div>
             </div>
           ) : (
@@ -545,72 +627,59 @@ export function OpenLineModal({
                   />
                 </div>
                 <div>
-                  <div className="slot-field-label">Mobile Number (10 digits)</div>
+                  <div className="slot-field-label">Mobile Number</div>
                   <input
                     type="tel"
                     className="ph-input"
                     style={{ marginBottom: 0 }}
-                    placeholder="e.g. 9830054108"
-                    maxLength={10}
+                    placeholder="10-digit mobile number"
+                    maxLength={12}
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required
                   />
                 </div>
               </div>
-              <div>
-                <div className="slot-field-label">Call Purpose / AI Script</div>
-                <select
-                  className="ph-input"
-                  style={{ marginBottom: 0 }}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                >
-                  <option>OPD Appointment Confirmation &amp; Booking</option>
-                  <option>Emergency &amp; Ambulance Priority Triage</option>
-                  <option>Lab Report &amp; Prescription Notification</option>
-                  <option>Post-Discharge Care Follow-up</option>
-                </select>
+              <div className="slot-patient-grid">
+                <div>
+                  <div className="slot-field-label">Call Purpose</div>
+                  <select
+                    className="ph-input"
+                    style={{ marginBottom: 0 }}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  >
+                    <option>OPD Appointment Confirmation &amp; Booking</option>
+                    <option>Emergency &amp; Ambulance Priority Triage</option>
+                    <option>Lab Report &amp; Prescription Notification</option>
+                    <option>Post-Discharge Care Follow-up</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="slot-field-label">Preferred Call Language</div>
+                  <select
+                    className="ph-input"
+                    style={{ marginBottom: 0 }}
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                  >
+                    <option value="bilingual-ta-en">Tamil + English (Natural)</option>
+                    <option value="ta-IN">தமிழ் (Spoken Tamil)</option>
+                    <option value="en-IN">English (Warm Indian Voice)</option>
+                  </select>
+                </div>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
-                <Link to="/admin" onClick={onClose} style={{ fontSize: 13, fontWeight: 700, color: '#193d81' }}>
-                  Open Admin SIM Gateway Console →
-                </Link>
-                <button type="submit" className="btn2">
-                  <i className="fa-solid fa-phone" style={{ marginRight: 8 }} />
-                  Connect OpenLine Call
+              {callError && (
+                <div style={{ fontSize: 12.5, color: '#b90808', fontWeight: 600 }}>
+                  {callError}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: 4 }}>
+                <button type="submit" className="btn2" disabled={calling}>
+                  {calling ? 'Dialing...' : 'Dial via OpenLine SIM'}
                 </button>
               </div>
             </form>
-          )}
-
-          {recentCalls.length > 0 && (
-            <div style={{ marginTop: 20, borderTop: '1px solid #e5ebf7', paddingTop: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: '#193d81', marginBottom: 8 }}>
-                Recent OpenLine SIM Calls ({recentCalls.length})
-              </div>
-              <div style={{ display: 'grid', gap: 8 }}>
-                {recentCalls.slice(0, 3).map((c) => (
-                  <div
-                    key={c.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      fontSize: 12.5,
-                      background: '#f8faff',
-                      padding: '8px 12px',
-                      borderRadius: 8,
-                    }}
-                  >
-                    <span>
-                      <strong>{c.patientName}</strong> ({c.phone}) · {c.callType}
-                    </span>
-                    <span style={{ color: '#16a34a', fontWeight: 700 }}>{c.status}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
           )}
         </div>
       </div>
@@ -621,17 +690,24 @@ export function OpenLineModal({
 export function EnquireNowModal({ open, onClose }) {
   const [form, setForm] = useState({ name: '', email: '', phone: '', message: '' });
   const [sent, setSent] = useState(false);
+  const [err, setErr] = useState('');
 
   if (!open) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    setSent(true);
-    setTimeout(() => {
-      setSent(false);
-      setForm({ name: '', email: '', phone: '', message: '' });
-      onClose();
-    }, 1800);
+    setErr('');
+    try {
+      await submitEnquiryApi({ ...form, type: 'International Helpdesk' });
+      setSent(true);
+      setTimeout(() => {
+        setSent(false);
+        setForm({ name: '', email: '', phone: '', message: '' });
+        onClose();
+      }, 1800);
+    } catch (error) {
+      setErr(error.message);
+    }
   };
 
   return (
@@ -647,7 +723,7 @@ export function EnquireNowModal({ open, onClose }) {
         {sent ? (
           <div style={{ textAlign: 'center', padding: '24px 10px' }}>
             <i className="fa-solid fa-circle-check" style={{ fontSize: 40, color: '#193d81', marginBottom: 10 }} />
-            <h4 style={{ fontSize: 22, color: '#193d81', marginBottom: 6 }}>Enquiry Submitted</h4>
+            <h4 style={{ fontSize: 22, color: '#193d81', marginBottom: 6 }}>Enquiry Saved</h4>
             <p style={{ margin: 0, fontSize: 14 }}>
               Our International Patient Desk will contact you shortly.
             </p>
@@ -685,6 +761,7 @@ export function EnquireNowModal({ open, onClose }) {
               onChange={(e) => setForm({ ...form, message: e.target.value })}
               required
             />
+            {err && <div style={{ color: '#b90808', fontSize: 12.5, marginBottom: 8 }}>{err}</div>}
             <div style={{ textAlign: 'center' }}>
               <button type="submit" className="btn1">
                 Submit
@@ -701,11 +778,6 @@ export function DoctorAndAppointmentModal({
   open,
   initialSpecialty = 'All Specialities',
   initialDoctor = null,
-  appointments = [],
-  prescriptions = [],
-  onAddAppointment,
-  onCancelAppointment,
-  onTriggerOpenLineCall,
   onClose,
 }) {
   const [tab, setTab] = useState('directory');
@@ -715,23 +787,50 @@ export function DoctorAndAppointmentModal({
   const [selectedDoctor, setSelectedDoctor] = useState(initialDoctor);
   const [consultType, setConsultType] = useState('In-Person OPD');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [takenSlots, setTakenSlots] = useState([]);
   const [selectedSlot, setSelectedSlot] = useState('10:00 AM');
   const [patientName, setPatientName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [age, setAge] = useState('');
+  const [gender, setGender] = useState('Female');
   const [reason, setReason] = useState('');
-  const [requestVoiceCall, setRequestVoiceCall] = useState(true);
+  const [requestVoiceCall, setRequestVoiceCall] = useState(false);
+  const [requestSms, setRequestSms] = useState(true);
+  const [bookingError, setBookingError] = useState('');
   const [confirmedBooking, setConfirmedBooking] = useState(null);
+
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [myBookings, setMyBookings] = useState([]);
+  const [myPrescriptions, setMyPrescriptions] = useState([]);
+  const [lookupMsg, setLookupMsg] = useState('');
 
   useEffect(() => {
     if (open) {
       setSpecialty(initialSpecialty || 'All Specialities');
       setSelectedDoctor(initialDoctor || null);
-      setSelectedSlot((initialDoctor?.slots && initialDoctor.slots[0]) || '10:00 AM');
       setConfirmedBooking(null);
+      setBookingError('');
       setTab('directory');
     }
   }, [open, initialSpecialty, initialDoctor]);
+
+  useEffect(() => {
+    if (!open || !selectedDoctor) return;
+    let active = true;
+    fetchDoctorTakenSlots(selectedDoctor.id, date)
+      .then((slots) => {
+        if (!active) return;
+        setTakenSlots(slots);
+        const allSlots = selectedDoctor.slots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM'];
+        const firstFree = allSlots.find((s) => !slots.includes(s));
+        if (firstFree) setSelectedSlot(firstFree);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open, selectedDoctor, date]);
 
   if (!open) return null;
 
@@ -757,45 +856,57 @@ export function DoctorAndAppointmentModal({
     return matchesSpec && matchesLoc && matchesQuery;
   });
 
-  const doctorSlotStates = selectedDoctor
-    ? getDoctorSlotsWithAvailability(selectedDoctor, date, appointments)
-    : [];
-
-  const handleBookSlotClick = (doc) => {
-    setSelectedDoctor(doc);
-    const states = getDoctorSlotsWithAvailability(doc, date, appointments);
-    const firstFree = states.find((s) => s.available)?.slot || doc.slots?.[0] || '10:00 AM';
-    setSelectedSlot(firstFree);
-    setConfirmedBooking(null);
+  const handleLookup = async (e) => {
+    e?.preventDefault();
+    setLookupMsg('');
+    try {
+      const list = await lookupPatientAppointments(lookupQuery);
+      setMyBookings(list);
+      if (list[0]?.patientName) {
+        const rxs = await fetchPatientPrescriptions(list[0].patientName).catch(() => []);
+        setMyPrescriptions(rxs);
+      }
+      if (list.length === 0) setLookupMsg('No appointments found for that mobile/reference.');
+    } catch (err) {
+      setLookupMsg(err.message);
+    }
   };
 
   const handleConfirmBooking = async (e) => {
     e.preventDefault();
-    if (!selectedDoctor || !patientName.trim() || !phone.trim()) return;
-    const booking = onAddAppointment?.({
-      doctor: selectedDoctor,
-      consultType,
-      date,
-      slot: selectedSlot,
-      patientName: patientName.trim(),
-      phone: phone.trim(),
-      email: email.trim(),
-      reason: reason.trim() || `${selectedDoctor.specialtyFilter} OPD Consultation`,
-      source: consultType === 'Teleconsultation' ? 'AI Receptionist' : 'Web OPD',
-    });
-    if (requestVoiceCall) {
-      await onTriggerOpenLineCall?.({
+    setBookingError('');
+    try {
+      const res = await createAppointmentApi({
+        doctorId: selectedDoctor.id,
+        doctorName: selectedDoctor.name,
+        department: selectedDoctor.department,
+        consultType,
+        date,
+        slot: selectedSlot,
         patientName: patientName.trim(),
         phone: phone.trim(),
-        reason: `Confirm ${selectedDoctor.name} on ${date} at ${selectedSlot}`,
+        email: email.trim(),
+        age: age.trim(),
+        gender,
+        reason: reason.trim() || `${selectedDoctor.specialtyFilter} OPD Consultation`,
+        source: consultType === 'Teleconsultation' ? 'AI Receptionist' : 'Web OPD',
+        triggerCall: requestVoiceCall,
+        sendSms: requestSms,
       });
+      setConfirmedBooking(res);
+      setLookupQuery(phone.trim());
+      setMyBookings((prev) => [res.booking, ...prev]);
+      setPatientName('');
+      setPhone('');
+      setEmail('');
+      setAge('');
+      setReason('');
+    } catch (err) {
+      setBookingError(err.message);
     }
-    setConfirmedBooking(booking);
-    setPatientName('');
-    setPhone('');
-    setEmail('');
-    setReason('');
   };
+
+  const doctorAllSlots = selectedDoctor?.slots || ['09:00 AM', '10:00 AM', '11:00 AM', '02:00 PM', '04:00 PM'];
 
   return (
     <div className="ph-modal-backdrop" onClick={onClose}>
@@ -816,7 +927,7 @@ export function DoctorAndAppointmentModal({
             <p>
               {selectedDoctor
                 ? `${selectedDoctor.specialtyFilter} · Roy Hospital`
-                : 'Roy Hospital & Medical Research Centre — Real-Time MedGuard OPD Directory'}
+                : 'Roy Hospital & Medical Research Centre — Live OPD Directory'}
             </p>
           </div>
           <button type="button" className="dir-modal-close" onClick={onClose} aria-label="Close modal">
@@ -840,7 +951,7 @@ export function DoctorAndAppointmentModal({
                   className={`dir-tab-btn ${tab === 'appointments' ? 'active' : ''}`}
                   onClick={() => setTab('appointments')}
                 >
-                  My Appointments ({appointments.length})
+                  Lookup My Appointments ({myBookings.length})
                 </button>
               </div>
               <span className="dir-showing-count">
@@ -864,7 +975,6 @@ export function DoctorAndAppointmentModal({
                     className="dir-select"
                     value={specialty}
                     onChange={(e) => setSpecialty(e.target.value)}
-                    aria-label="Filter by speciality"
                   >
                     {specialtyOptions.map((opt) => (
                       <option key={opt} value={opt}>
@@ -876,7 +986,6 @@ export function DoctorAndAppointmentModal({
                     className="dir-select"
                     value={locationFilter}
                     onChange={(e) => setLocationFilter(e.target.value)}
-                    aria-label="Filter by location"
                   >
                     <option value="All Locations">All Locations</option>
                     {LOCATIONS.map((loc) => (
@@ -888,105 +997,110 @@ export function DoctorAndAppointmentModal({
                 </div>
 
                 <div className="dir-list">
-                  {filteredDoctors.length === 0 ? (
-                    <div className="dir-empty-state">
-                      No consultants matched your current filter. Try selecting{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSpecialty('All Specialities');
-                          setLocationFilter('All Locations');
-                          setSearch('');
-                        }}
-                      >
-                        All Specialities
-                      </button>
-                      .
-                    </div>
-                  ) : (
-                    filteredDoctors.map((doc) => (
-                      <div key={doc.id} className="dir-doctor-row">
-                        <div className="dir-doctor-left">
-                          <img src={doc.image} alt={doc.name} className="dir-doctor-avatar" />
-                          <div>
-                            <h4>{doc.name}</h4>
-                            <div className="dir-doctor-spec">
-                              {doc.specialtyFilter} · {doc.location}
-                            </div>
-                            <div className="dir-doctor-qual">{doc.qualification}</div>
-                            <div className="dir-doctor-meta">
-                              {doc.schedule} · Consultation: <strong>{doc.fee}</strong>
-                            </div>
+                  {filteredDoctors.map((doc) => (
+                    <div key={doc.id} className="dir-doctor-row">
+                      <div className="dir-doctor-left">
+                        <img src={doc.image} alt={doc.name} className="dir-doctor-avatar" />
+                        <div>
+                          <h4>{doc.name}</h4>
+                          <div className="dir-doctor-spec">
+                            {doc.specialtyFilter} · {doc.location}
+                          </div>
+                          <div className="dir-doctor-qual">{doc.qualification}</div>
+                          <div className="dir-doctor-meta">
+                            {doc.schedule} · Consultation: <strong>{doc.fee}</strong>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn2 dir-book-slot-btn"
-                          onClick={() => handleBookSlotClick(doc)}
-                        >
-                          Book Slot
-                        </button>
                       </div>
-                    ))
-                  )}
+                      <button
+                        type="button"
+                        className="btn2 dir-book-slot-btn"
+                        onClick={() => {
+                          setSelectedDoctor(doc);
+                          setConfirmedBooking(null);
+                        }}
+                      >
+                        Book Slot
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </>
             ) : (
-              <div className="dir-list">
-                {appointments.length === 0 ? (
-                  <div className="dir-empty-state">
-                    You have no scheduled appointments yet. Choose a specialist from the{' '}
-                    <button type="button" onClick={() => setTab('directory')}>
-                      Consultant Directory
-                    </button>{' '}
-                    to book an OPD or Teleconsultation slot.
-                  </div>
-                ) : (
-                  appointments.map((apt) => {
-                    const rx = prescriptions.find(
-                      (p) => p.patientName.toLowerCase() === apt.patientName.toLowerCase()
-                    );
-                    return (
-                      <div key={apt.id} className="dir-doctor-row">
-                        <div>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: apt.status === 'Cancelled' ? '#b90808' : '#16a34a' }}>
-                            {apt.status} · Ref #{apt.id} ({apt.consultType} · {apt.source})
-                          </div>
-                          <h4>{apt.doctorName}</h4>
-                          <div className="dir-doctor-qual">
-                            Patient: <strong>{apt.patientName}</strong> ({apt.phone}) · {apt.reason}
-                          </div>
-                          <div className="dir-doctor-meta">
-                            Date: <strong>{apt.date}</strong> · Slot: <strong>{apt.slot}</strong>
-                          </div>
-                          {rx && (
-                            <div style={{ fontSize: 12, color: '#193d81', fontWeight: 600, marginTop: 4 }}>
-                              💊 Prescription Issued: {rx.diagnosis}
-                            </div>
-                          )}
-                        </div>
-                        {apt.status !== 'Cancelled' && (
-                          <button
-                            type="button"
-                            onClick={() => onCancelAppointment?.(apt.id)}
-                            style={{
-                              background: '#ffe4e4',
-                              color: '#b90808',
-                              border: '1px solid #f7c0c0',
-                              borderRadius: 6,
-                              padding: '7px 14px',
-                              fontWeight: 600,
-                              fontSize: 13,
-                              cursor: 'pointer',
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })
+              <div>
+                <form onSubmit={handleLookup} style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
+                  <input
+                    type="text"
+                    className="ph-input"
+                    style={{ marginBottom: 0, flex: 1 }}
+                    placeholder="Enter 10-digit mobile number or Booking Ref (e.g. RH-123456)"
+                    value={lookupQuery}
+                    onChange={(e) => setLookupQuery(e.target.value)}
+                    required
+                  />
+                  <button type="submit" className="btn1" style={{ padding: '8px 20px' }}>
+                    Find
+                  </button>
+                </form>
+
+                {lookupMsg && (
+                  <p style={{ fontSize: 13.5, color: '#64748b', marginBottom: 12 }}>{lookupMsg}</p>
                 )}
+
+                <div className="dir-list">
+                  {myBookings.map((apt) => (
+                    <div key={apt.id} className="dir-doctor-row">
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: apt.status === 'Cancelled' ? '#b90808' : '#16a34a' }}>
+                          {apt.status} · Ref #{apt.id} ({apt.consultType})
+                        </div>
+                        <h4>{apt.doctorName}</h4>
+                        <div className="dir-doctor-qual">
+                          Patient: <strong>{apt.patientName}</strong> ({apt.phone}) · {apt.reason}
+                        </div>
+                        <div className="dir-doctor-meta">
+                          Date: <strong>{apt.date}</strong> · Slot: <strong>{apt.slot}</strong>
+                        </div>
+                      </div>
+                      {apt.status !== 'Cancelled' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await cancelAppointmentApi(apt.id);
+                            setMyBookings((prev) =>
+                              prev.map((b) => (b.id === apt.id ? { ...b, status: 'Cancelled' } : b))
+                            );
+                          }}
+                          style={{
+                            background: '#ffe4e4',
+                            color: '#b90808',
+                            border: '1px solid #f7c0c0',
+                            borderRadius: 6,
+                            padding: '7px 14px',
+                            fontWeight: 600,
+                            fontSize: 13,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {myPrescriptions.map((rx) => (
+                    <div key={rx.id} className="dir-doctor-row" style={{ background: '#f5f8ff' }}>
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: '#193d81' }}>
+                          💊 Digital Prescription #{rx.id} · {rx.date}
+                        </div>
+                        <h4>{rx.diagnosis}</h4>
+                        <div style={{ fontSize: 12.5, color: '#474747' }}>
+                          {rx.medicines.map((m) => `${m.name} (${m.dosage}, ${m.duration})`).join(' · ')}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
@@ -998,14 +1112,28 @@ export function DoctorAndAppointmentModal({
                 <h4 style={{ fontSize: 28, color: '#193d81', marginBottom: 8 }}>
                   Appointment Confirmed!
                 </h4>
-                <p style={{ fontSize: 14.5, color: '#474747', marginBottom: 18 }}>
-                  Token <strong>#{confirmedBooking.id}</strong> for{' '}
-                  <strong>{confirmedBooking.patientName}</strong> with{' '}
-                  <strong>{confirmedBooking.doctorName}</strong> ({confirmedBooking.consultType}) on{' '}
-                  <strong>{confirmedBooking.date}</strong> at <strong>{confirmedBooking.slot}</strong>.
-                  {requestVoiceCall && ' An OpenLine AI confirmation call has been triggered.'}
+                <p style={{ fontSize: 14.5, color: '#474747', marginBottom: 12 }}>
+                  Token <strong>#{confirmedBooking.booking.id}</strong> for{' '}
+                  <strong>{confirmedBooking.booking.patientName}</strong> with{' '}
+                  <strong>{confirmedBooking.booking.doctorName}</strong> on{' '}
+                  <strong>{confirmedBooking.booking.date}</strong> at{' '}
+                  <strong>{confirmedBooking.booking.slot}</strong>.
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
+                {(confirmedBooking.openlineCall || confirmedBooking.openlineError) && (
+                  <p style={{ fontSize: 13, color: confirmedBooking.openlineCall ? '#16a34a' : '#b90808', marginBottom: 10 }}>
+                    {confirmedBooking.openlineCall
+                      ? `OpenLine SIM call initiated (${confirmedBooking.openlineCall.id}).`
+                      : `OpenLine call skipped (${confirmedBooking.openlineError}).`}
+                  </p>
+                )}
+                {confirmedBooking.smsResult && (
+                  <p style={{ fontSize: 12.5, color: confirmedBooking.smsResult.delivered ? '#16a34a' : '#785600', marginBottom: 14 }}>
+                    {confirmedBooking.smsResult.delivered
+                      ? `Reservation SMS delivered via ${confirmedBooking.smsResult.sms?.provider}.`
+                      : `SMS logged (${confirmedBooking.smsResult.error})`}
+                  </p>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn1"
@@ -1015,11 +1143,26 @@ export function DoctorAndAppointmentModal({
                       setTab('appointments');
                     }}
                   >
-                    View My Appointments ({appointments.length})
+                    View My Booking
                   </button>
-                  <Link to="/admin" className="btn2" onClick={onClose}>
-                    View in Admin Portal →
-                  </Link>
+                  {confirmedBooking.booking.calendarUrl && (
+                    <a
+                      href={confirmedBooking.booking.calendarUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn2"
+                    >
+                      <i className="fa-regular fa-calendar-plus" style={{ marginRight: 6 }} />
+                      Add to Google Calendar
+                    </a>
+                  )}
+                  <a
+                    href={`/api/appointments/${encodeURIComponent(confirmedBooking.booking.id)}/ics`}
+                    className="btn2"
+                    style={{ background: '#193d81', borderColor: '#193d81' }}
+                  >
+                    Download Calendar (.ics)
+                  </a>
                 </div>
               </div>
             ) : (
@@ -1086,20 +1229,23 @@ export function DoctorAndAppointmentModal({
                     />
                   </div>
                   <div>
-                    <div className="slot-field-label">Real-Time OPD Slots</div>
+                    <div className="slot-field-label">Live Database OPD Slots</div>
                     <div className="slot-pills-row">
-                      {doctorSlotStates.map(({ slot, available }) => (
-                        <button
-                          key={slot}
-                          type="button"
-                          disabled={!available}
-                          className={`slot-time-pill ${selectedSlot === slot ? 'active' : ''}`}
-                          style={!available ? { opacity: 0.45, textDecoration: 'line-through', cursor: 'not-allowed' } : undefined}
-                          onClick={() => available && setSelectedSlot(slot)}
-                        >
-                          {slot} {!available ? '(Booked)' : ''}
-                        </button>
-                      ))}
+                      {doctorAllSlots.map((slot) => {
+                        const isBooked = takenSlots.includes(slot);
+                        return (
+                          <button
+                            key={slot}
+                            type="button"
+                            disabled={isBooked}
+                            className={`slot-time-pill ${selectedSlot === slot ? 'active' : ''}`}
+                            style={isBooked ? { opacity: 0.45, textDecoration: 'line-through', cursor: 'not-allowed' } : undefined}
+                            onClick={() => !isBooked && setSelectedSlot(slot)}
+                          >
+                            {slot} {isBooked ? '(Booked)' : ''}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
@@ -1153,25 +1299,77 @@ export function DoctorAndAppointmentModal({
                   </div>
                 </div>
 
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    fontSize: 13,
-                    fontWeight: 600,
-                    color: '#193d81',
-                    marginBottom: 14,
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={requestVoiceCall}
-                    onChange={(e) => setRequestVoiceCall(e.target.checked)}
-                  />
-                  Trigger instant OpenLine AI confirmation call to patient&apos;s mobile
-                </label>
+                <div className="slot-patient-grid">
+                  <div>
+                    <div className="slot-field-label">Age (Optional)</div>
+                    <input
+                      type="number"
+                      min="0"
+                      max="120"
+                      className="ph-input"
+                      placeholder="e.g. 34"
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <div className="slot-field-label">Gender</div>
+                    <select
+                      className="ph-input"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                    >
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#193d81',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={requestSms}
+                      onChange={(e) => setRequestSms(e.target.checked)}
+                    />
+                    Send reservation confirmation via OpenLine SMS (when SMS gateway is active)
+                  </label>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 13,
+                      fontWeight: 600,
+                      color: '#193d81',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={requestVoiceCall}
+                      onChange={(e) => setRequestVoiceCall(e.target.checked)}
+                    />
+                    Trigger live OpenLine AI confirmation call (Natural ElevenLabs Tamil/English voice)
+                  </label>
+                </div>
+
+                {bookingError && (
+                  <div style={{ color: '#b90808', fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+                    {bookingError}
+                  </div>
+                )}
 
                 <div className="slot-footer-actions">
                   <button

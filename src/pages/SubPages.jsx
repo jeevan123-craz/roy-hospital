@@ -11,6 +11,11 @@ import {
 } from '../data/hospitalData';
 import { EyebrowLineDot } from '../components/BrandSvg';
 import { ReachOutSection } from '../components/ReachAndFooter';
+import {
+  fetchPatientPrescriptions,
+  lookupPatientAppointments,
+  submitEnquiryApi,
+} from '../data/medguardStore';
 
 function SubpageBanner({ title, subtitle, breadcrumb }) {
   return (
@@ -355,57 +360,126 @@ export function InternationalPatientsPage({ locationInfo, onOpenEnquire }) {
 }
 
 export function ReportsPortalPage() {
-  const [uhid, setUhid] = useState('');
-  const [dob, setDob] = useState('');
-  const [result, setResult] = useState(false);
+  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const [error, setError] = useState('');
+  const [prescriptions, setPrescriptions] = useState([]);
+  const [appointments, setAppointments] = useState([]);
+
+  const handleLookup = async (e) => {
+    e.preventDefault();
+    const cleaned = query.trim();
+    if (!cleaned) return;
+    setLoading(true);
+    setError('');
+    setSearched(false);
+    try {
+      const [rxList, apptList] = await Promise.all([
+        fetchPatientPrescriptions(cleaned).catch(() => []),
+        lookupPatientAppointments(cleaned).catch(() => []),
+      ]);
+      setPrescriptions(rxList || []);
+      setAppointments(apptList || []);
+      setSearched(true);
+    } catch (err) {
+      setError(err.message || 'Unable to query clinical records right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <main>
       <SubpageBanner
-        title="Investigation Reports Download"
-        subtitle="Access NABL pathology, microbiology, and diagnostic imaging summaries securely."
-        breadcrumb="Reports Download"
+        title="Investigation & Prescription Records"
+        subtitle="Look up real digital prescriptions and OPD consultation records issued by Roy Hospital doctors."
+        breadcrumb="Reports & Rx Portal"
       />
       <section style={{ padding: '54px 0', background: '#f5f8ff' }}>
-        <div className="ph-container" style={{ maxWidth: 620 }}>
+        <div className="ph-container" style={{ maxWidth: 680 }}>
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setResult(true);
-            }}
+            onSubmit={handleLookup}
             style={{ background: '#fff', padding: 30, borderRadius: 14, boxShadow: '0 8px 24px rgba(25,61,129,0.08)' }}
           >
-            <h3 style={{ fontSize: 28, color: '#193d81', marginBottom: 16 }}>Patient Report Lookup</h3>
+            <h3 style={{ fontSize: 28, color: '#193d81', marginBottom: 10 }}>Live Patient Record Lookup</h3>
+            <p style={{ fontSize: 13.5, color: '#5b6782', marginTop: 0, marginBottom: 16 }}>
+              Enter your registered 10-digit Phone Number, Booking Token (e.g. RH-1001), or Patient Full Name to
+              retrieve real records stored in Roy Hospital&apos;s backend.
+            </p>
             <input
               type="text"
               className="ph-input"
-              placeholder="Enter UHID / Lab Reference Number (e.g. RH-2026-84920)"
-              value={uhid}
-              onChange={(e) => setUhid(e.target.value)}
+              placeholder="Phone Number, Token (RH-...), or Patient Full Name"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
               required
             />
-            <input
-              type="date"
-              className="ph-input"
-              value={dob}
-              onChange={(e) => setDob(e.target.value)}
-              required
-            />
-            <button type="submit" className="btn1" style={{ width: '100%' }}>
-              Fetch Reports
+            {error && (
+              <p style={{ color: '#c62828', fontSize: 13, margin: '4px 0 10px' }}>{error}</p>
+            )}
+            <button type="submit" className="btn1" style={{ width: '100%' }} disabled={loading}>
+              {loading ? 'Searching Hospital Database...' : 'Fetch Live Records'}
             </button>
 
-            {result && (
-              <div style={{ marginTop: 22, background: '#e4edff', padding: 18, borderRadius: 10 }}>
-                <h4 style={{ color: '#193d81', fontSize: 19, marginBottom: 8 }}>
-                  Verified Records for {uhid || 'RH-2026-84920'}
-                </h4>
-                <p style={{ fontSize: 13.5, margin: '0 0 10px' }}>
-                  • Complete Blood Count &amp; Metabolic Panel — Ready for Download
-                </p>
-                <p style={{ fontSize: 13.5, margin: 0 }}>
-                  • Radiology / PET-CT Diagnostic Summary — Verified by Senior Consultant
-                </p>
+            {searched && (
+              <div style={{ marginTop: 22 }}>
+                {prescriptions.length === 0 && appointments.length === 0 ? (
+                  <div style={{ background: '#fff7e6', border: '1px solid #ffe0a3', padding: 18, borderRadius: 10, color: '#6b4700', fontSize: 13.5 }}>
+                    No clinical records or prescriptions found for <strong>&ldquo;{query}&rdquo;</strong>.
+                    Book an appointment or check back after your Roy Hospital consultant issues your digital prescription.
+                  </div>
+                ) : (
+                  <div style={{ display: 'grid', gap: 14 }}>
+                    {prescriptions.length > 0 && (
+                      <div style={{ background: '#e4edff', padding: 18, borderRadius: 10 }}>
+                        <h4 style={{ color: '#193d81', fontSize: 18, margin: '0 0 10px' }}>
+                          Digital Prescriptions ({prescriptions.length})
+                        </h4>
+                        {prescriptions.map((rx) => (
+                          <div key={rx.id} style={{ background: '#fff', padding: 12, borderRadius: 8, marginBottom: 8, fontSize: 13.5 }}>
+                            <div><strong>{rx.patientName}</strong> · Rx #{rx.id}</div>
+                            <div style={{ color: '#475569', marginTop: 4 }}>
+                              {rx.doctorName || 'Consultant'} · {rx.diagnosis || 'General Consultation'}
+                            </div>
+                            <div style={{ color: '#0f172a', marginTop: 6 }}>
+                              {Array.isArray(rx.medicines) ? (
+                                <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                                  {rx.medicines.map((m, idx) => (
+                                    <li key={idx}>
+                                      {typeof m === 'string'
+                                        ? m
+                                        : `${m.name} — ${m.dosage}${m.duration ? ` · ${m.duration}` : ''}${m.instructions ? ` (${m.instructions})` : ''}`}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                String(rx.medicines || '')
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {appointments.length > 0 && (
+                      <div style={{ background: '#eef7f1', padding: 18, borderRadius: 10 }}>
+                        <h4 style={{ color: '#14532d', fontSize: 18, margin: '0 0 10px' }}>
+                          OPD Consultation Records ({appointments.length})
+                        </h4>
+                        {appointments.map((appt) => (
+                          <div key={appt.id} style={{ background: '#fff', padding: 12, borderRadius: 8, marginBottom: 8, fontSize: 13.5 }}>
+                            <div>
+                              <strong>{appt.token || `#${appt.id}`}</strong> · {appt.doctorName} ({appt.department})
+                            </div>
+                            <div style={{ color: '#475569', marginTop: 4 }}>
+                              {appt.date} at {appt.slot || appt.timeSlot || 'Scheduled'} · Status: <strong>{appt.status}</strong>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </form>
@@ -416,41 +490,88 @@ export function ReportsPortalPage() {
 }
 
 export function BillPaymentPage() {
-  const [billNo, setBillNo] = useState('');
-  const [paid, setPaid] = useState(false);
+  const [patientName, setPatientName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [billRef, setBillRef] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [ticket, setTicket] = useState(null);
+  const [matchedAppts, setMatchedAppts] = useState([]);
+
+  const handleBillingLookup = async (e) => {
+    e.preventDefault();
+    if (!patientName.trim() || !phone.trim()) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const [appts, enq] = await Promise.all([
+        lookupPatientAppointments(phone.trim()).catch(() => []),
+        submitEnquiryApi({
+          name: patientName.trim(),
+          phone: phone.trim(),
+          subject: `Billing Desk Request (${billRef.trim() || 'OPD/IPD Account'})`,
+          message: `Requested live invoice & balance verification for reference: ${billRef.trim() || 'N/A'}`,
+          type: 'Billing Enquiry',
+        }),
+      ]);
+      setMatchedAppts(appts || []);
+      setTicket(enq.enquiry);
+    } catch (err) {
+      setError(err.message || 'Unable to contact billing coordination desk.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <main>
       <SubpageBanner
-        title="Online Bill Enquiry & Inpatient Payment"
-        subtitle="Settle inpatient deposits and diagnostic invoices safely via UPI, Cards, or NetBanking."
+        title="Online Bill Enquiry & Billing Desk"
+        subtitle="Look up active OPD consultation bookings and send verified billing requests directly to Roy Hospital Admin."
         breadcrumb="Bill Enquiry & Payment"
       />
       <section style={{ padding: '54px 0', background: '#f5f8ff' }}>
-        <div className="ph-container" style={{ maxWidth: 620 }}>
+        <div className="ph-container" style={{ maxWidth: 640 }}>
           <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPaid(true);
-            }}
+            onSubmit={handleBillingLookup}
             style={{ background: '#fff', padding: 30, borderRadius: 14, boxShadow: '0 8px 24px rgba(25,61,129,0.08)' }}
           >
-            <h3 style={{ fontSize: 28, color: '#193d81', marginBottom: 16 }}>IPD / OPD Bill Lookup</h3>
+            <h3 style={{ fontSize: 28, color: '#193d81', marginBottom: 16 }}>Live Billing Desk Request</h3>
             <input
               type="text"
               className="ph-input"
-              placeholder="Enter IPD Number / Patient UHID"
-              value={billNo}
-              onChange={(e) => setBillNo(e.target.value)}
+              placeholder="Patient Full Name"
+              value={patientName}
+              onChange={(e) => setPatientName(e.target.value)}
               required
             />
-            <button type="submit" className="btn2" style={{ width: '100%' }}>
-              Check Due Balance &amp; Pay Online
+            <input
+              type="tel"
+              className="ph-input"
+              placeholder="Registered Phone Number"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              required
+            />
+            <input
+              type="text"
+              className="ph-input"
+              placeholder="IPD / OPD Bill or Booking Token (e.g. RH-1001)"
+              value={billRef}
+              onChange={(e) => setBillRef(e.target.value)}
+            />
+            {error && <p style={{ color: '#c62828', fontSize: 13, margin: '4px 0 10px' }}>{error}</p>}
+            <button type="submit" className="btn2" style={{ width: '100%' }} disabled={submitting}>
+              {submitting ? 'Submitting Billing Request...' : 'Lookup Bookings & Send Billing Request'}
             </button>
-            {paid && (
+            {ticket && (
               <div style={{ marginTop: 20, background: '#fff6e0', padding: 16, borderRadius: 10, fontSize: 14 }}>
-                <strong style={{ color: '#193d81' }}>Account {billNo} Verified:</strong> All active deposit
-                receipts and interim billing summaries are synced with the Roy Hospital Billing Counter.
+                <strong style={{ color: '#193d81' }}>
+                  Billing Request #{ticket.id} Logged for {ticket.name}
+                </strong>
+                <p style={{ margin: '6px 0 0' }}>
+                  Recorded live in Roy Hospital Admin Desk. Matching OPD bookings found: <strong>{matchedAppts.length}</strong>.
+                </p>
               </div>
             )}
           </form>

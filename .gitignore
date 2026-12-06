@@ -2,3 +2,11 @@ node_modules
 dist
 .DS_Store
 *.log
+.env
+server/credentials.json
+server/token.json
+server/data/*.json
+server/data/.wwebjs_auth
+server/data/recordings
+.wwebjs_auth
+.wwebjs_cache

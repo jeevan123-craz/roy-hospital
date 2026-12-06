@@ -1,10 +1,9 @@
 services:
   - type: web
     name: roy-hospital
-    runtime: static
-    buildCommand: npm install && npm run build
-    staticPublishPath: ./dist
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
+    runtime: node
+    buildCommand: npm install --no-audit --no-fund && npm run build
+    startCommand: npm start
+    envVars:
+      - key: PUPPETEER_SKIP_DOWNLOAD
+        value: "true"

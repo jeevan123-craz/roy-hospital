@@ -1,12 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { LOCATIONS } from './data/hospitalData';
-import {
-  loadMedguardState,
-  saveMedguardState,
-  probeOpenLineGateway,
-  triggerOpenLineOutboundCall,
-} from './data/medguardStore';
+import { fetchOpenLineStatus } from './data/medguardStore';
 import { useGlobalScrollReveal } from './hooks/useMotion';
 import Header from './components/Header';
 import { Footer } from './components/ReachAndFooter';
@@ -19,7 +14,6 @@ import {
   NoticeModal,
 } from './components/FloatingWidgets';
 import HomePage from './pages/HomePage';
-import AdminPage from './pages/AdminPage';
 import {
   DoctorsPage,
   DepartmentDetailPage,
@@ -49,26 +43,26 @@ export default function App() {
   const [directorySpecialty, setDirectorySpecialty] = useState('All Specialities');
   const [activeDoctor, setActiveDoctor] = useState(null);
   const [activeNotice, setActiveNotice] = useState(null);
-
-  const [medguardState, setMedguardState] = useState(() => loadMedguardState());
   const [gatewayStatus, setGatewayStatus] = useState({
     online: false,
-    mode: 'simulation',
-    device: { name: 'Nothing Phone (2a)', carrier: 'JIO 4G', battery: 98, audio: '16 kHz PCM · Live AI' },
+    error: 'Checking gateway...',
+    url: 'http://127.0.0.1:8989',
   });
 
-  useEffect(() => {
-    saveMedguardState(medguardState);
-  }, [medguardState]);
-
-  const handleProbeGateway = async () => {
-    const res = await probeOpenLineGateway(medguardState.openlineUrl, medguardState.openlineApiKey);
-    setGatewayStatus(res);
-    return res;
+  const refreshOpenLineStatus = async () => {
+    try {
+      const res = await fetchOpenLineStatus();
+      setGatewayStatus(res);
+      return res;
+    } catch (err) {
+      const fallback = { online: false, error: err.message, url: 'http://127.0.0.1:8989' };
+      setGatewayStatus(fallback);
+      return fallback;
+    }
   };
 
   useEffect(() => {
-    handleProbeGateway();
+    refreshOpenLineStatus();
   }, []);
 
   const locationInfo = LOCATIONS.find((l) => l.id === selectedLocation) || LOCATIONS[0];
@@ -79,130 +73,16 @@ export default function App() {
     setDirectoryOpen(true);
   };
 
-  const handleAddAppointment = ({
-    doctor,
-    date,
-    slot,
-    patientName,
-    phone,
-    email,
-    reason,
-    consultType,
-    source = 'Web OPD',
-  }) => {
-    const booking = {
-      id: `RH-${Math.floor(100000 + Math.random() * 900000)}`,
-      doctorId: doctor.id,
-      doctorName: doctor.name,
-      department: doctor.department,
-      date,
-      slot,
-      consultType,
-      patientName,
-      phone,
-      email,
-      reason: reason || `${doctor.specialtyFilter} OPD Consultation`,
-      source,
-      status: 'Confirmed',
-      createdAt: new Date().toISOString(),
-    };
-    const newLog = {
-      id: `log-${Date.now()}`,
-      source: source === 'AI Receptionist' ? 'AI Receptionist' : 'Patient Portal',
-      type: source === 'AI Receptionist' ? 'ai' : 'user',
-      title: `New Booking #${booking.id}`,
-      message: `${patientName} booked ${doctor.name} on ${date} at ${slot} (${consultType}).`,
-      timestamp: new Date().toISOString(),
-    };
-    setMedguardState((prev) => ({
-      ...prev,
-      bookings: [booking, ...prev.bookings],
-      logs: [newLog, ...prev.logs],
-    }));
-    return booking;
-  };
-
-  const handleCancelAppointment = (id) => {
-    setMedguardState((prev) => ({
-      ...prev,
-      bookings: prev.bookings.map((b) => (b.id === id ? { ...b, status: 'Cancelled' } : b)),
-      logs: [
-        {
-          id: `log-${Date.now()}`,
-          source: 'Admin Portal',
-          type: 'user',
-          title: 'Appointment Cancelled',
-          message: `Cancelled appointment reference #${id}.`,
-          timestamp: new Date().toISOString(),
-        },
-        ...prev.logs,
-      ],
-    }));
-  };
-
-  const handlePlaceOpenLineCall = async ({ patientName, phone, reason }) => {
-    const callRes = await triggerOpenLineOutboundCall({
-      patientName,
-      phone,
-      reason,
-      openlineUrl: medguardState.openlineUrl,
-      apiKey: medguardState.openlineApiKey,
-    });
-    const newCall = {
-      id: callRes.callId,
-      patientName,
-      phone: callRes.dialPhone || phone,
-      callType: `${reason} · OpenLine AI`,
-      timestamp: new Date().toISOString(),
-      status: callRes.live ? 'Live SIM Active' : 'Completed (34s)',
-      provider: callRes.provider,
-      transcript: `Roy AI: Hello ${patientName}, calling from Roy Hospital OpenLine regarding: ${reason}.`,
-    };
-    const newLog = {
-      id: `log-call-${Date.now()}`,
-      source: 'OpenLine',
-      type: 'calls',
-      title: 'Outbound OpenLine AI Call',
-      message: `Called ${patientName} (${newCall.phone}) via ${callRes.provider}.`,
-      timestamp: new Date().toISOString(),
-    };
-    setMedguardState((prev) => ({
-      ...prev,
-      calls: [newCall, ...prev.calls],
-      logs: [newLog, ...prev.logs],
-    }));
-    return callRes;
-  };
-
-  const handleSavePrescription = (rxData) => {
-    const newRx = {
-      id: `RX-2026-${Math.floor(200 + Math.random() * 800)}`,
-      date: new Date().toISOString().slice(0, 10),
-      createdAt: new Date().toISOString(),
-      ...rxData,
-    };
-    const newLog = {
-      id: `log-rx-${Date.now()}`,
-      source: 'Doctor Desk',
-      type: 'rx',
-      title: `Digital Rx Published (#${newRx.id})`,
-      message: `Issued prescription for ${rxData.patientName} (${rxData.diagnosis}).`,
-      timestamp: new Date().toISOString(),
-    };
-    setMedguardState((prev) => ({
-      ...prev,
-      prescriptions: [newRx, ...prev.prescriptions],
-      logs: [newLog, ...prev.logs],
-    }));
-  };
-
   return (
     <HashRouter>
       <ScrollToTop />
       <Header
         selectedLocation={selectedLocation}
         onSelectLocation={setSelectedLocation}
-        onOpenOpenLine={() => setOpenlineOpen(true)}
+        onOpenOpenLine={() => {
+          refreshOpenLineStatus();
+          setOpenlineOpen(true);
+        }}
         openlineOnline={gatewayStatus.online}
       />
 
@@ -216,23 +96,6 @@ export default function App() {
               onViewDoctor={(doc) => handleOpenDirectory('All Specialities', doc)}
               onFindSpecialists={(deptName) => handleOpenDirectory(deptName, null)}
               onSelectNotice={(n) => setActiveNotice(n)}
-            />
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <AdminPage
-              medguardState={medguardState}
-              gatewayStatus={gatewayStatus}
-              onProbeGateway={handleProbeGateway}
-              onUpdateGatewayConfig={({ openlineUrl, openlineApiKey }) =>
-                setMedguardState((prev) => ({ ...prev, openlineUrl, openlineApiKey }))
-              }
-              onPlaceOpenLineCall={handlePlaceOpenLineCall}
-              onCancelAppointment={handleCancelAppointment}
-              onSavePrescription={handleSavePrescription}
-              onOpenBookingDirectory={() => handleOpenDirectory('All Specialities', null)}
             />
           }
         />
@@ -388,8 +251,10 @@ export default function App() {
       <StickyAppointmentTab onBookClick={() => handleOpenDirectory('All Specialities', null)} />
       <PixiHealthChatbot
         onBookClick={() => handleOpenDirectory('All Specialities', null)}
-        onOpenOpenLine={() => setOpenlineOpen(true)}
-        onQuickBook={handleAddAppointment}
+        onOpenOpenLine={() => {
+          refreshOpenLineStatus();
+          setOpenlineOpen(true);
+        }}
       />
 
       <EnquireNowModal open={enquireOpen} onClose={() => setEnquireOpen(false)} />
@@ -397,11 +262,6 @@ export default function App() {
         open={directoryOpen}
         initialSpecialty={directorySpecialty}
         initialDoctor={activeDoctor}
-        appointments={medguardState.bookings}
-        prescriptions={medguardState.prescriptions}
-        onAddAppointment={handleAddAppointment}
-        onCancelAppointment={handleCancelAppointment}
-        onTriggerOpenLineCall={handlePlaceOpenLineCall}
         onClose={() => {
           setDirectoryOpen(false);
           setActiveDoctor(null);
@@ -411,8 +271,7 @@ export default function App() {
         open={openlineOpen}
         onClose={() => setOpenlineOpen(false)}
         gatewayStatus={gatewayStatus}
-        onPlaceCall={handlePlaceOpenLineCall}
-        recentCalls={medguardState.calls}
+        onRefreshStatus={refreshOpenLineStatus}
       />
       <NoticeModal notice={activeNotice} onClose={() => setActiveNotice(null)} />
     </HashRouter>

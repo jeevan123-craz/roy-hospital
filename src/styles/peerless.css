@@ -3829,14 +3829,157 @@ img {
   font-size: 13px;
 }
 
+/* Extended Enterprise Admin Panels */
+.admin-two-col {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 18px;
+  align-items: start;
+}
+
+.admin-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.admin-cal-weekday {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5a6a85;
+  padding: 6px 0;
+}
+
+.admin-cal-day {
+  min-height: 76px;
+  border: 1px solid #e2eaf8;
+  border-radius: 10px;
+  padding: 7px 8px;
+  background: #ffffff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: all 0.18s ease;
+  text-align: left;
+}
+
+.admin-cal-day:hover {
+  border-color: #193d81;
+  background: #f6f9ff;
+}
+
+.admin-cal-day.selected {
+  border-color: #003baa;
+  background: #edf3ff;
+  box-shadow: 0 0 0 2px rgba(0, 59, 170, 0.16);
+}
+
+.admin-cal-day.today {
+  border-color: #e4a400;
+}
+
+.admin-cal-day.empty {
+  background: #f9fbff;
+  border-style: dashed;
+  cursor: default;
+}
+
+.admin-cal-num {
+  font-size: 13px;
+  font-weight: 700;
+  color: #193d81;
+}
+
+.admin-cal-count {
+  align-self: flex-start;
+  background: #193d81;
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.admin-transcript-box {
+  background: #0d1b38;
+  color: #e2ebff;
+  border-radius: 12px;
+  padding: 16px;
+  max-height: 330px;
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+}
+
+.admin-turn {
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.admin-turn.caller {
+  background: rgba(255, 255, 255, 0.08);
+  border-left: 3px solid #f59e0b;
+}
+
+.admin-turn.agent {
+  background: rgba(16, 185, 129, 0.14);
+  border-left: 3px solid #10b981;
+}
+
+.admin-turn.admin {
+  background: rgba(236, 72, 153, 0.22);
+  border-left: 3px solid #ec4899;
+}
+
+.admin-turn.system {
+  background: rgba(148, 163, 184, 0.12);
+  font-style: italic;
+  color: #cbd5e1;
+}
+
+.admin-mini-btn.sms {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #bae6fd;
+}
+
+.admin-mini-btn.wa {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+
+.admin-mini-btn.info {
+  background: #eef2ff;
+  color: #3730a3;
+  border-color: #c7d2fe;
+}
+
+.admin-code-box {
+  background: #0f172a;
+  color: #cbd5e1;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 1080px) {
   .admin-shell {
     grid-template-columns: 1fr;
   }
 
   .admin-stats-grid,
-  .admin-analytics-grid {
-    grid-template-columns: repeat(2, 1fr);
+  .admin-analytics-grid,
+  .admin-two-col {
+    grid-template-columns: 1fr;
   }
 }
 

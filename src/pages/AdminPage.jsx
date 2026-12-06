@@ -1,83 +1,117 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { computeMedguardAnalytics } from '../data/medguardStore';
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  CONSULTANTS,
+  adminLoginApi,
+  adminLogoutApi,
+  cancelAppointmentApi,
+  checkAdminSession,
+  createPrescriptionApi,
+  fetchAdminOverview,
+  sendSmsApi,
+  sendWhatsAppApi,
+  triggerOpenLineCallApi,
+  updateAppointmentApi,
+  updateEnquiryApi,
+} from '../data/medguardStore';
+import { AdminCalendarTab } from '../components/admin/AdminCalendarTab';
+import { LiveCallStudioTab } from '../components/admin/LiveCallStudioTab';
+import { SmsWhatsAppTab } from '../components/admin/SmsWhatsAppTab';
+import { GoogleSheetsTab } from '../components/admin/GoogleSheetsTab';
+import { VoiceSettingsTab } from '../components/admin/VoiceSettingsTab';
 
-export default function AdminPage({
-  medguardState,
-  gatewayStatus,
-  onProbeGateway,
-  onUpdateGatewayConfig,
-  onPlaceOpenLineCall,
-  onCancelAppointment,
-  onSavePrescription,
-  onOpenBookingDirectory,
-}) {
-  const [authed, setAuthed] = useState(
-    () => sessionStorage.getItem('roy_admin_authed') === 'true'
-  );
+export function AdminPage() {
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authed, setAuthed] = useState(false);
   const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
 
   const [activeTab, setActiveTab] = useState('dashboard');
   const [logFilter, setLogFilter] = useState('all');
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState('all');
+
+  const [overview, setOverview] = useState({
+    bookings: [],
+    prescriptions: [],
+    calls: [],
+    enquiries: [],
+    smsLogs: [],
+    whatsappLogs: [],
+    logs: [],
+    openlineConfig: { url: 'http://127.0.0.1:8989', apiKey: '' },
+    googleConfig: { spreadsheetId: '', webAppUrl: '', calendarId: 'primary' },
+    elevenLabsConfig: {},
+    smsConfig: {},
+    openlineStatus: { online: false, error: 'Checking...' },
+    googleAuthStatus: { healthy: false },
+    sheetStatus: { configured: false, mode: 'not_configured' },
+    whatsappStatus: { ready: false },
+    calendarEventsCount: 0,
+    analytics: { totalBookings: 0, trend: [], byDepartment: [], bySource: [], byStatus: {} },
+  });
+
+  const [dossierBooking, setDossierBooking] = useState(null);
+  const [dossierNotes, setDossierNotes] = useState('');
+
   const [rxTarget, setRxTarget] = useState(null);
   const [rxForm, setRxForm] = useState({
     patientName: '',
     patientEmail: '',
-    doctorName: 'Dr. SWAPAN KUMAR PAUL',
+    doctorName: '',
     diagnosis: '',
-    medicinesText: 'Paracetamol 500mg | 1 tab | 5 days | After meals\nVitamin C | 1 tab | 7 days | Morning',
-    notes: 'Drink plenty of fluids and follow up after 5 days.',
+    medicinesText: '',
+    notes: '',
   });
+  const [toast, setToast] = useState(null);
 
-  const [dialName, setDialName] = useState('');
-  const [dialPhone, setDialPhone] = useState('');
-  const [dialReason, setDialReason] = useState('OPD Follow-up & Consultation Confirmation');
-  const [toastMsg, setToastMsg] = useState('');
-  const [showGatewayIframe, setShowGatewayIframe] = useState(false);
-
-  const notify = (msg) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3600);
+  const notify = (text, isError = false) => {
+    setToast({ text, isError });
+    setTimeout(() => setToast(null), 4200);
   };
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    if (
-      username.trim().toLowerCase() === 'admin' &&
-      (password === 'roy123' || password === 'medguard123')
-    ) {
-      sessionStorage.setItem('roy_admin_authed', 'true');
-      setAuthed(true);
-      setLoginError('');
-    } else {
-      setLoginError('Invalid credentials. Use admin / roy123 (or medguard123), or click Demo Sign-In.');
-    }
-  };
-
-  const handleDemoLogin = () => {
-    sessionStorage.setItem('roy_admin_authed', 'true');
-    setAuthed(true);
-    setLoginError('');
-  };
-
-  const handleLogout = () => {
-    sessionStorage.removeItem('roy_admin_authed');
-    setAuthed(false);
-  };
-
-  const playTranscriptAudio = (call) => {
+  const loadDashboard = useCallback(async () => {
     try {
-      if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(call.transcript || `Call placed to ${call.patientName}`);
-        window.speechSynthesis.speak(u);
+      const data = await fetchAdminOverview();
+      setOverview(data);
+    } catch (err) {
+      if (String(err.message).toLowerCase().includes('authentication')) {
+        setAuthed(false);
       }
-      notify(`Playing AI voice summary for ${call.patientName}`);
-    } catch (_) {
-      notify(call.transcript);
     }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await checkAdminSession();
+        if (res.authenticated) {
+          setAuthed(true);
+          await loadDashboard();
+        }
+      } catch (_) {
+      } finally {
+        setCheckingAuth(false);
+      }
+    })();
+  }, [loadDashboard]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    try {
+      await adminLoginApi(username.trim(), password);
+      setAuthed(true);
+      setPassword('');
+      await loadDashboard();
+    } catch (err) {
+      setLoginError(err.message);
+    }
+  };
+
+  const handleLogout = async () => {
+    await adminLogoutApi().catch(() => {});
+    setAuthed(false);
   };
 
   const handleOpenRx = (apt = null) => {
@@ -87,12 +121,12 @@ export default function AdminPage({
       patientEmail: apt?.email || '',
       doctorName: apt?.doctorName || 'Dr. SWAPAN KUMAR PAUL',
       diagnosis: '',
-      medicinesText: 'Paracetamol 500mg | 1 tab | 5 days | After meals\nVitamin C | 1 tab | 7 days | Morning',
-      notes: 'Drink plenty of water and review after 5 days.',
+      medicinesText: '',
+      notes: '',
     });
   };
 
-  const handleRxSubmit = (e) => {
+  const handleRxSubmit = async (e) => {
     e.preventDefault();
     const medicines = rxForm.medicinesText
       .split('\n')
@@ -101,637 +135,771 @@ export default function AdminPage({
       .map((line) => {
         const [name, dosage, duration, instructions] = line.split('|').map((s) => (s || '').trim());
         return {
-          name: name || 'Medication',
+          name: name || line,
           dosage: dosage || '1 tab',
           duration: duration || '5 days',
           instructions: instructions || 'As directed',
         };
       });
 
-    onSavePrescription?.({
-      patientName: rxForm.patientName.trim(),
-      patientEmail: rxForm.patientEmail.trim(),
-      doctorName: rxForm.doctorName,
-      diagnosis: rxForm.diagnosis.trim(),
-      medicines,
-      notes: rxForm.notes.trim(),
-    });
-
-    setRxTarget(null);
-    notify(`Prescription published for ${rxForm.patientName}`);
+    try {
+      await createPrescriptionApi({
+        patientName: rxForm.patientName.trim(),
+        patientEmail: rxForm.patientEmail.trim(),
+        doctorName: rxForm.doctorName,
+        diagnosis: rxForm.diagnosis.trim(),
+        medicines,
+        notes: rxForm.notes.trim(),
+      });
+      setRxTarget(null);
+      notify(`Prescription published & synced for ${rxForm.patientName}`);
+      await loadDashboard();
+    } catch (err) {
+      notify(err.message, true);
+    }
   };
 
-  const handleDialSubmit = async (e) => {
-    e.preventDefault();
-    if (!dialName.trim() || !dialPhone.trim()) return;
-    const res = await onPlaceOpenLineCall?.({
-      patientName: dialName.trim(),
-      phone: dialPhone.trim(),
-      reason: dialReason,
-    });
-    notify(`OpenLine call initiated to ${dialName.trim()} (${res?.callId || 'Logged'})`);
-    setDialName('');
-    setDialPhone('');
+  const handlePlaceCall = async ({ patientName, phone, reason }) => {
+    try {
+      const res = await triggerOpenLineCallApi({ patientName, phone, reason });
+      notify(`OpenLine SIM call initiated to ${patientName} (${res.call?.id})`);
+      setActiveTab('livecalls');
+      await loadDashboard();
+    } catch (err) {
+      notify(err.message, true);
+      await loadDashboard();
+    }
   };
 
-  if (!authed) {
+  const handleSendBookingSms = async (booking) => {
+    try {
+      const res = await sendSmsApi({
+        bookingId: booking.id,
+        language: overview.elevenLabsConfig?.language || 'ta-IN',
+      });
+      if (res.delivered) notify(`Reservation SMS sent to ${booking.phone}`);
+      else notify(`SMS logged (${res.error})`, true);
+      await loadDashboard();
+    } catch (err) {
+      notify(err.message, true);
+    }
+  };
+
+  const handleSendBookingWhatsApp = async (booking) => {
+    try {
+      const res = await sendWhatsAppApi({ bookingId: booking.id });
+      if (res.ok) notify(`WhatsApp confirmation sent to ${booking.patientName}`);
+      else {
+        notify(res.error, true);
+        if (res.waMeUrl) window.open(res.waMeUrl, '_blank', 'noopener,noreferrer');
+      }
+      await loadDashboard();
+    } catch (err) {
+      notify(err.message, true);
+    }
+  };
+
+  const handleSaveDossierNotes = async () => {
+    if (!dossierBooking) return;
+    try {
+      await updateAppointmentApi(dossierBooking.id, { adminNotes: dossierNotes });
+      notify(`Saved clinical dossier notes for #${dossierBooking.id}`);
+      setDossierBooking(null);
+      await loadDashboard();
+    } catch (err) {
+      notify(err.message, true);
+    }
+  };
+
+  if (checkingAuth) {
     return (
-      <main className="admin-login-screen">
+      <main className="admin-auth-screen">
         <div className="admin-login-card">
-          <div className="admin-login-badge">Roy Hospital · MedGuard AI</div>
-          <h1>Admin &amp; OpenLine Portal</h1>
-          <p>
-            Manage OPD appointments, clinic analytics, digital prescriptions, and the OpenLine SIM
-            Voice Gateway.
-          </p>
-
-          <form onSubmit={handleLogin} style={{ display: 'grid', gap: 12 }}>
-            <div>
-              <label className="slot-field-label">Username</label>
-              <input
-                type="text"
-                className="ph-input"
-                style={{ marginBottom: 0 }}
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </div>
-            <div>
-              <label className="slot-field-label">Password</label>
-              <input
-                type="password"
-                className="ph-input"
-                style={{ marginBottom: 0 }}
-                placeholder="Enter roy123 or medguard123"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            {loginError && (
-              <div style={{ fontSize: 12.5, color: '#b90808', fontWeight: 600 }}>{loginError}</div>
-            )}
-            <button type="submit" className="btn1" style={{ width: '100%' }}>
-              Sign In to Admin Dashboard
-            </button>
-          </form>
-
-          <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-            <button type="button" className="btn2" style={{ width: '100%' }} onClick={handleDemoLogin}>
-              1-Click Demo Admin Sign-In
-            </button>
-          </div>
-          <div style={{ textAlign: 'center', marginTop: 14 }}>
-            <Link to="/" style={{ fontSize: 13, fontWeight: 600, color: '#193d81' }}>
-              ← Back to Roy Hospital Website
-            </Link>
-          </div>
+          <h2>Checking Admin Session...</h2>
         </div>
       </main>
     );
   }
 
-  const analytics = computeMedguardAnalytics(medguardState.bookings);
-  const maxTrend = Math.max(1, ...analytics.trend.map((t) => t.count));
-  const filteredLogs =
-    logFilter === 'all'
-      ? medguardState.logs
-      : medguardState.logs.filter((l) => l.type === logFilter);
+  if (!authed) {
+    return (
+      <main className="admin-auth-screen">
+        <div className="admin-login-card">
+          <div className="admin-login-badge">Roy Hospital · Standalone MedGuard Admin</div>
+          <h2>Operations &amp; Telemetry Login</h2>
+          <p>
+            Isolated Staff Console (No public website links). Synced live with Google Sheets, Google Calendar, WhatsApp Bot &amp; OpenLine Voice.
+          </p>
+          <form onSubmit={handleLogin}>
+            <input
+              type="text"
+              className="ph-input"
+              placeholder="Username (admin)"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+            />
+            <input
+              type="password"
+              className="ph-input"
+              placeholder="Password (roy123)"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+            {loginError && (
+              <div style={{ color: '#b90808', fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+                {loginError}
+              </div>
+            )}
+            <button type="submit" className="btn1" style={{ width: '100%' }}>
+              Sign In to Standalone Admin
+            </button>
+          </form>
+        </div>
+      </main>
+    );
+  }
+
+  const {
+    bookings,
+    prescriptions,
+    calls,
+    enquiries,
+    smsLogs,
+    whatsappLogs,
+    logs,
+    openlineConfig,
+    googleConfig,
+    elevenLabsConfig,
+    smsConfig,
+    openlineStatus,
+    googleAuthStatus,
+    sheetStatus,
+    whatsappStatus,
+    calendarEventsCount,
+    analytics,
+  } = overview;
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const activeBookings = bookings.filter((b) => b.status !== 'Cancelled');
+  const todayBookingsCount = activeBookings.filter((b) => b.date === todayIso).length;
+  const maxTrend = Math.max(1, ...(analytics.trend || []).map((t) => t.count));
+
+  const filteredBookings = bookings.filter((b) => {
+    const matchesStatus = bookingStatusFilter === 'all' || b.status === bookingStatusFilter;
+    const q = bookingSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      (b.id || '').toLowerCase().includes(q) ||
+      (b.patientName || '').toLowerCase().includes(q) ||
+      (b.phone || '').toLowerCase().includes(q) ||
+      (b.doctorName || '').toLowerCase().includes(q) ||
+      (b.department || '').toLowerCase().includes(q);
+    return matchesStatus && matchesSearch;
+  });
+
+  const filteredLogs = logs.filter((l) => (logFilter === 'all' ? true : l.type === logFilter));
+
+  const navItems = [
+    { key: 'dashboard', icon: 'fa-chart-line', label: 'Operations & Bookings' },
+    { key: 'calendar', icon: 'fa-calendar-days', label: `Calendar Schedule (${activeBookings.length})` },
+    { key: 'livecalls', icon: 'fa-headset', label: `Live Calls & Interrupt (${calls.length})` },
+    { key: 'smswhatsapp', icon: 'fa-comment-sms', label: `SMS & WhatsApp (${smsLogs.length})` },
+    { key: 'sheets', icon: 'fa-table', label: 'Google Sheets Sync' },
+    { key: 'voice', icon: 'fa-wave-square', label: 'ElevenLabs & OpenLine' },
+    { key: 'doctors', icon: 'fa-user-doctor', label: `Doctors (${CONSULTANTS.length})` },
+    { key: 'prescriptions', icon: 'fa-prescription-bottle-medical', label: `Prescriptions (${prescriptions.length})` },
+    { key: 'enquiries', icon: 'fa-envelope-open-text', label: `Enquiries (${enquiries.length})` },
+  ];
 
   return (
     <main className="admin-shell">
-      {toastMsg && <div className="admin-toast">{toastMsg}</div>}
-
-      {/* Sidebar */}
       <aside className="admin-sidebar">
         <div className="admin-brand">
-          <div className="admin-brand-icon">
-            <i className="fa-solid fa-heart-pulse" />
-          </div>
+          <div className="admin-brand-logo">RH</div>
           <div>
-            <h2>
-              Roy <span>MedGuard</span>
-            </h2>
-            <small>Admin &amp; OpenLine v2.5</small>
+            <h2>Roy <span>MedGuard</span></h2>
+            <small>Enterprise Command Center</small>
           </div>
         </div>
 
         <nav className="admin-nav">
-          <Link to="/" className="admin-nav-item">
-            <i className="fa-solid fa-hospital" /> Hospital Website
-          </Link>
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}
-            onClick={() => setActiveTab('dashboard')}
-          >
-            <i className="fa-solid fa-chart-line" /> Dashboard
-          </button>
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'openline' ? 'active' : ''}`}
-            onClick={() => setActiveTab('openline')}
-          >
-            <i className="fa-solid fa-tower-cell" /> OpenLine SIM Gateway
-          </button>
-          <button
-            type="button"
-            className={`admin-nav-item ${activeTab === 'prescriptions' ? 'active' : ''}`}
-            onClick={() => setActiveTab('prescriptions')}
-          >
-            <i className="fa-solid fa-file-prescription" /> Prescriptions ({medguardState.prescriptions.length})
-          </button>
+          {navItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`admin-nav-btn ${activeTab === item.key ? 'active' : ''}`}
+              onClick={() => setActiveTab(item.key)}
+            >
+              <i className={`fa-solid ${item.icon}`} />
+              <span>{item.label}</span>
+            </button>
+          ))}
         </nav>
 
-        <button
-          type="button"
-          className="admin-call-cta"
-          onClick={() => setActiveTab('openline')}
-        >
-          <i className="fa-solid fa-phone-volume" /> Call Patient via OpenLine
-        </button>
-
-        <div className="admin-status-stack">
-          <div className="admin-status-box">
-            <div className="admin-status-title">System Online</div>
-            <div className="admin-status-sub">
-              <span className="admin-dot green" /> Real-time MedGuard Sync
-            </div>
+        <div className="admin-status-box">
+          <div className="admin-status-label">Google Sheets Bridge</div>
+          <div className="admin-status-val">
+            <span className={`admin-dot ${sheetStatus?.configured ? 'green' : 'red'}`} />
+            {sheetStatus?.configured ? sheetStatus.mode : 'Awaiting Sheet / URL'}
           </div>
+        </div>
 
-          <div
-            className="admin-status-box"
-            style={{ cursor: 'pointer' }}
-            onClick={() => setActiveTab('openline')}
-          >
-            <div className="admin-status-title">OpenLine SIM Gateway</div>
-            <div className="admin-status-sub">
-              <span className={`admin-dot ${gatewayStatus.online ? 'green' : 'amber'}`} />
-              {gatewayStatus.online ? 'Hardware SIM Online' : 'Virtual Bridge Ready'}
-            </div>
-            <div className="admin-status-meta">Nothing Phone (2a) · JIO 4G</div>
+        <div className="admin-status-box">
+          <div className="admin-status-label">WhatsApp Web (`whatsapp.js`)</div>
+          <div className="admin-status-val">
+            <span className={`admin-dot ${whatsappStatus?.ready ? 'green' : 'red'}`} />
+            {whatsappStatus?.ready ? 'Paired & Ready' : whatsappStatus?.hasQr ? 'QR Ready to Scan' : 'Standby'}
           </div>
+        </div>
 
-          <button type="button" className="admin-logout-btn" onClick={handleLogout}>
-            <i className="fa-solid fa-right-from-bracket" /> Sign Out
+        <div className="admin-status-box">
+          <div className="admin-status-label">OpenLine Cellular Gateway</div>
+          <div className="admin-status-val">
+            <span className={`admin-dot ${openlineStatus?.online ? 'green' : 'red'}`} />
+            {openlineStatus?.online
+              ? openlineStatus.device?.name || 'SIM Hardware Online'
+              : 'Gateway Disconnected'}
+          </div>
+        </div>
+
+        <div className="admin-sidebar-actions">
+          <button type="button" className="admin-link-btn" onClick={() => handleOpenRx(null)}>
+            + Write Digital Rx
+          </button>
+          <button type="button" className="admin-link-btn" onClick={handleLogout}>
+            Sign Out
           </button>
         </div>
       </aside>
 
-      {/* Main Content */}
       <section className="admin-main">
-        {activeTab === 'dashboard' && (
-          <>
-            <header className="admin-header">
-              <div>
-                <div className="admin-header-tag">Live Intelligence &amp; MedGuard Operations</div>
-                <h1>Appointments &amp; System Dashboard</h1>
-                <p>
-                  Synced with Roy Hospital OPD Directory, AI Receptionist &amp; OpenLine SIM Voice
-                </p>
-              </div>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <button type="button" className="btn2" onClick={onOpenBookingDirectory}>
-                  + New Appointment
-                </button>
-                <button type="button" className="btn1" onClick={() => handleOpenRx(null)}>
-                  + Write Prescription
-                </button>
-              </div>
-            </header>
+        {toast && (
+          <div className="admin-toast" style={toast.isError ? { background: '#b90808' } : undefined}>
+            {toast.text}
+          </div>
+        )}
 
-            {/* Stat Cards */}
+        <header className="admin-header">
+          <div>
+            <div className="admin-header-tag">Zero Mock Data · Google Sheets + Calendar + ElevenLabs + OpenLine</div>
+            <h1>
+              {activeTab === 'dashboard' && 'Hospital Operations Dashboard'}
+              {activeTab === 'calendar' && 'OPD Calendar & Google Calendar'}
+              {activeTab === 'livecalls' && 'Live Call Monitor, Interrupt & Manual Speak'}
+              {activeTab === 'smswhatsapp' && 'OpenLine Reservation SMS & WhatsApp Bot'}
+              {activeTab === 'sheets' && 'Google Sheets Two-Way Database Sync'}
+              {activeTab === 'voice' && 'ElevenLabs Tamil/Human Voice & OpenLine Setup'}
+              {activeTab === 'doctors' && 'Roy Hospital Consultants & Slot Matrix'}
+              {activeTab === 'prescriptions' && 'Digital Prescriptions'}
+              {activeTab === 'enquiries' && 'Patient & Billing Enquiries'}
+            </h1>
+            <p>
+              Bookings: {bookings.length} · Calendar Events: {calendarEventsCount} · SMS: {smsLogs.length} · Prescriptions: {prescriptions.length}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button type="button" className="btn1" onClick={loadDashboard}>
+              🔄 Refresh Data
+            </button>
+          </div>
+        </header>
+
+        {activeTab === 'dashboard' && (
+          <div style={{ display: 'grid', gap: 24 }}>
             <div className="admin-stats-grid">
-              <div className="admin-stat-card indigo">
-                <span>Total Bookings</span>
-                <strong>{analytics.totalBookings}</strong>
-                <small>Active hospital appointments</small>
-              </div>
-              <div className="admin-stat-card emerald">
-                <span>Today&apos;s Bookings</span>
-                <strong>{analytics.todayBookings}</strong>
-                <small>Scheduled for today</small>
-              </div>
-              <div className="admin-stat-card amber">
-                <span>Upcoming</span>
-                <strong>{analytics.upcomingBookings}</strong>
-                <small>Future consultations</small>
+              <div className="admin-stat-card">
+                <span>Active OPD Bookings</span>
+                <strong>{activeBookings.length}</strong>
+                <small>{todayBookingsCount} today · {bookings.length - activeBookings.length} cancelled</small>
               </div>
               <div className="admin-stat-card crimson">
-                <span>OpenLine Voice Calls</span>
-                <strong>{medguardState.calls.length}</strong>
-                <small>Interactive AI SIM calls</small>
+                <span>OpenLine Calls &amp; SMS</span>
+                <strong>{calls.length + smsLogs.length}</strong>
+                <small>{calls.length} voice calls · {smsLogs.length} SMS dispatches</small>
+              </div>
+              <div className="admin-stat-card">
+                <span>Google Sheets &amp; Calendar</span>
+                <strong>{bookings.filter((b) => b.sheetSynced).length}</strong>
+                <small>{sheetStatus?.configured ? 'Auto-sync active' : 'Configure in Sheets tab'}</small>
+              </div>
+              <div className="admin-stat-card amber">
+                <span>Enquiries &amp; Digital Rx</span>
+                <strong>{enquiries.length + prescriptions.length}</strong>
+                <small>{enquiries.filter((e) => e.status !== 'Resolved').length} open enquiries · {prescriptions.length} Rx</small>
               </div>
             </div>
 
-            {/* Analytics & Trends */}
-            <div className="admin-panel" style={{ marginTop: 24 }}>
+            <div className="admin-panel">
               <div className="admin-panel-head">
-                <h3>📈 Clinic Analytics &amp; Trends</h3>
-                <span className="admin-pill">{analytics.totalBookings} Active Records</span>
+                <h3>📊 Live OPD Analytics</h3>
+                <span className="admin-pill">Zero Seeded Records</span>
               </div>
               <div className="admin-analytics-grid">
                 <div className="admin-chart-card">
-                  <h4>Bookings — Last 7 Days</h4>
+                  <h4>7-Day Booking Trend</h4>
                   <div className="admin-bars-row">
-                    {analytics.trend.map((t) => (
-                      <div key={t.label} className="admin-bar-col">
-                        <span className="admin-bar-val">{t.count}</span>
+                    {(analytics.trend || []).map((day) => (
+                      <div key={day.date} className="admin-bar-col">
+                        <span className="admin-bar-val">{day.count}</span>
                         <div className="admin-bar-track">
-                          <div
-                            className="admin-bar-fill"
-                            style={{ height: `${Math.max(12, (t.count / maxTrend) * 100)}%` }}
-                          />
+                          <div className="admin-bar-fill" style={{ height: `${Math.round((day.count / maxTrend) * 100)}%` }} />
                         </div>
-                        <span className="admin-bar-lbl">{t.label}</span>
+                        <span className="admin-bar-lbl">{day.label}</span>
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="admin-chart-card">
-                  <h4>Bookings by Specialist</h4>
-                  <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
-                    {analytics.byDoctor.map((d) => (
-                      <div key={d.name}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
-                          <span style={{ fontWeight: 600, color: '#1e293b' }}>{d.name}</span>
-                          <strong style={{ color: '#193d81' }}>{d.count}</strong>
+                  <h4>By Department</h4>
+                  {(!analytics.byDepartment || analytics.byDepartment.length === 0) ? (
+                    <p style={{ fontSize: 13, color: '#64748b', marginTop: 14 }}>No bookings recorded yet.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                      {analytics.byDepartment.map((dept) => (
+                        <div key={dept.name}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, marginBottom: 4 }}>
+                            <strong>{dept.name}</strong>
+                            <span>{dept.count}</span>
+                          </div>
+                          <div style={{ height: 8, background: '#edf3ff', borderRadius: 999 }}>
+                            <div
+                              style={{
+                                width: `${Math.round((dept.count / Math.max(1, bookings.length)) * 100)}%`,
+                                height: '100%',
+                                background: '#003baa',
+                                borderRadius: 999,
+                              }}
+                            />
+                          </div>
                         </div>
-                        <div style={{ height: 7, background: '#edf2fb', borderRadius: 999 }}>
-                          <div
-                            style={{
-                              height: '100%',
-                              width: `${Math.min(100, (d.count / Math.max(1, analytics.totalBookings)) * 100)}%`,
-                              background: 'linear-gradient(90deg, #193d81, #003baa)',
-                              borderRadius: 999,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="admin-chart-card">
-                  <h4>Channel Split</h4>
-                  <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
-                    {Object.entries(analytics.bySource).map(([channel, count]) => (
-                      <div
-                        key={channel}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '10px 12px',
-                          background: '#f8faff',
-                          borderRadius: 8,
-                          fontSize: 13,
-                        }}
-                      >
-                        <span style={{ fontWeight: 600 }}>{channel}</span>
-                        <span className="admin-pill">{count}</span>
-                      </div>
-                    ))}
-                  </div>
+                  <h4>By Channel Source</h4>
+                  {(!analytics.bySource || analytics.bySource.length === 0) ? (
+                    <p style={{ fontSize: 13, color: '#64748b', marginTop: 14 }}>No channel data yet.</p>
+                  ) : (
+                    <div style={{ display: 'grid', gap: 10, marginTop: 12 }}>
+                      {analytics.bySource.map((src) => (
+                        <div
+                          key={src.name}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            padding: '8px 12px',
+                            borderRadius: 8,
+                            background: '#f5f8ff',
+                            fontSize: 13,
+                          }}
+                        >
+                          <span>{src.name}</span>
+                          <strong>{src.count}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Scheduled Appointments Table */}
-            <div className="admin-panel" style={{ marginTop: 24 }}>
+            <div className="admin-panel">
               <div className="admin-panel-head">
-                <h3>📋 Scheduled Appointments</h3>
-                <span className="admin-pill">{medguardState.bookings.length} Total</span>
+                <h3>📅 Patient Bookings &amp; Clinical Dossiers</h3>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <input
+                    className="ph-input"
+                    style={{ marginBottom: 0, width: 220, padding: '6px 12px', fontSize: 13 }}
+                    placeholder="Search token, patient, mobile..."
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                  />
+                  <select
+                    className="dir-select"
+                    value={bookingStatusFilter}
+                    onChange={(e) => setBookingStatusFilter(e.target.value)}
+                  >
+                    <option value="all">All Status</option>
+                    <option value="Confirmed">Confirmed</option>
+                    <option value="CheckedIn">Checked In</option>
+                    <option value="Completed">Completed</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+                </div>
               </div>
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Patient</th>
-                      <th>Doctor &amp; Channel</th>
-                      <th>Date &amp; Slot</th>
-                      <th>Reason / Symptoms</th>
-                      <th>Status &amp; Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {medguardState.bookings.map((apt) => (
-                      <tr key={apt.id}>
-                        <td>
-                          <strong>{apt.patientName}</strong>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>
-                            {apt.phone} · #{apt.id}
-                          </div>
-                        </td>
-                        <td>
-                          <div style={{ fontWeight: 600, color: '#193d81' }}>{apt.doctorName}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>
-                            {apt.consultType} · {apt.source}
-                          </div>
-                        </td>
-                        <td>
-                          <div>{apt.date}</div>
-                          <div style={{ fontSize: 12, color: '#64748b' }}>{apt.slot}</div>
-                        </td>
-                        <td>{apt.reason}</td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span
-                              className={`admin-status-badge ${
-                                apt.status === 'Cancelled' ? 'cancelled' : 'confirmed'
-                              }`}
-                            >
-                              {apt.status}
+              {filteredBookings.length === 0 ? (
+                <p style={{ fontSize: 14, color: '#64748b' }}>
+                  No matching appointments yet. Patient bookings submitted on the public site appear here and sync automatically to Google Sheets.
+                </p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead>
+                      <tr>
+                        <th>Token / Source</th>
+                        <th>Patient Details</th>
+                        <th>Consultant &amp; Slot</th>
+                        <th>Status / Sync</th>
+                        <th>Quick Operations</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredBookings.map((b) => (
+                        <tr key={b.id}>
+                          <td>
+                            <strong>#{b.id}</strong>
+                            <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                              {b.source} · {b.consultType}
+                            </div>
+                          </td>
+                          <td>
+                            <strong>{b.patientName}</strong>{' '}
+                            {b.age ? <span style={{ fontSize: 11.5, color: '#64748b' }}>({b.age}y {b.gender})</span> : null}
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              {b.phone} {b.email ? `· ${b.email}` : ''}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: '#475569' }}>{b.reason}</div>
+                          </td>
+                          <td>
+                            <strong>{b.doctorName}</strong>
+                            <div style={{ fontSize: 12, color: '#64748b' }}>
+                              {b.department} · Fee: ₹{b.fee || 800}
+                            </div>
+                            <div style={{ fontSize: 12.5, fontWeight: 600, color: '#193d81' }}>
+                              {b.date} · {b.slot}
+                            </div>
+                          </td>
+                          <td>
+                            <span className={`admin-status-badge ${b.status === 'Cancelled' ? 'cancelled' : 'confirmed'}`}>
+                              {b.status}
                             </span>
-                            <button
-                              type="button"
-                              className="admin-mini-btn call"
-                              onClick={async () => {
-                                const res = await onPlaceOpenLineCall?.({
-                                  patientName: apt.patientName,
-                                  phone: apt.phone,
-                                  reason: `Confirm ${apt.doctorName} on ${apt.date} at ${apt.slot}`,
-                                });
-                                notify(`OpenLine calling ${apt.patientName} (${res?.callId})`);
-                              }}
-                            >
-                              📞 Call
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-mini-btn rx"
-                              onClick={() => handleOpenRx(apt)}
-                            >
-                              Write Rx
-                            </button>
-                            {apt.status !== 'Cancelled' && (
+                            <div style={{ fontSize: 11, color: '#64748b', marginTop: 4 }}>
+                              {b.sheetSynced ? '✓ Google Sheet' : 'Local DB'}
+                              {b.calendarEventId ? ' · ✓ GCal' : ''}
+                            </div>
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
-                                className="admin-mini-btn cancel"
+                                className="admin-mini-btn info"
                                 onClick={() => {
-                                  onCancelAppointment?.(apt.id);
-                                  notify(`Cancelled booking #${apt.id}`);
+                                  setDossierBooking(b);
+                                  setDossierNotes(b.adminNotes || '');
                                 }}
                               >
-                                Cancel
+                                Dossier
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                              <button
+                                type="button"
+                                className="admin-mini-btn call"
+                                onClick={() =>
+                                  handlePlaceCall({
+                                    patientName: b.patientName,
+                                    phone: b.phone,
+                                    reason: `Confirming ${b.doctorName} on ${b.date} at ${b.slot}`,
+                                  })
+                                }
+                              >
+                                Call
+                              </button>
+                              <button type="button" className="admin-mini-btn sms" onClick={() => handleSendBookingSms(b)}>
+                                SMS
+                              </button>
+                              <button type="button" className="admin-mini-btn wa" onClick={() => handleSendBookingWhatsApp(b)}>
+                                WA
+                              </button>
+                              <button type="button" className="admin-mini-btn rx" onClick={() => handleOpenRx(b)}>
+                                Rx
+                              </button>
+                              {b.status !== 'Cancelled' && (
+                                <button
+                                  type="button"
+                                  className="admin-mini-btn cancel"
+                                  onClick={async () => {
+                                    await cancelAppointmentApi(b.id);
+                                    notify(`Cancelled appointment #${b.id}`);
+                                    await loadDashboard();
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
-            {/* SIM Voice Recordings */}
-            <div className="admin-panel" style={{ marginTop: 24 }}>
+            <div className="admin-panel">
               <div className="admin-panel-head">
-                <h3>🎙️ OpenLine SIM Voice Recordings &amp; AI Phone Calls</h3>
-                <span className="admin-pill">{medguardState.calls.length} Calls</span>
-              </div>
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>Patient</th>
-                      <th>Phone</th>
-                      <th>Call Type</th>
-                      <th>Status</th>
-                      <th>Voice Playback</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {medguardState.calls.map((c) => (
-                      <tr key={c.id}>
-                        <td><strong>{c.patientName}</strong></td>
-                        <td>{c.phone}</td>
-                        <td>
-                          <div>{c.callType}</div>
-                          <small style={{ color: '#64748b' }}>{c.provider}</small>
-                        </td>
-                        <td>
-                          <span className="admin-status-badge confirmed">{c.status}</span>
-                        </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="admin-mini-btn rx"
-                            onClick={() => playTranscriptAudio(c)}
-                          >
-                            ▶ Play AI Audio
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Live Activity Stream */}
-            <div className="admin-panel" style={{ marginTop: 24 }}>
-              <div className="admin-panel-head">
-                <h3>📡 Live Activity Stream</h3>
+                <h3>📝 System Activity Audit Log</h3>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { key: 'all', label: 'All Activity' },
-                    { key: 'calls', label: '🎙️ SIM Calls' },
-                    { key: 'user', label: '👤 Patients' },
-                    { key: 'ai', label: '🤖 AI Receptionist' },
-                    { key: 'rx', label: '💊 Prescriptions' },
-                  ].map((f) => (
+                  {['all', 'booking', 'calls', 'sms', 'whatsapp', 'sheets', 'rx', 'enquiry'].map((f) => (
                     <button
-                      key={f.key}
+                      key={f}
                       type="button"
-                      className={`dept-filter-pill ${logFilter === f.key ? 'active' : ''}`}
-                      style={{ padding: '5px 12px', fontSize: 12 }}
-                      onClick={() => setLogFilter(f.key)}
+                      className={`dir-tab-btn ${logFilter === f ? 'active' : ''}`}
+                      style={{ padding: '4px 10px', fontSize: 12 }}
+                      onClick={() => setLogFilter(f)}
                     >
-                      {f.label}
+                      {f.toUpperCase()}
                     </button>
                   ))}
                 </div>
               </div>
-
-              <div className="admin-logs-list">
-                {filteredLogs.map((l) => (
-                  <div key={l.id} className="admin-log-item">
-                    <span className="admin-pill">{l.source}</span>
-                    <div style={{ flex: 1 }}>
-                      <strong>{l.title}:</strong> {l.message}
+              {filteredLogs.length === 0 ? (
+                <p style={{ fontSize: 14, color: '#64748b' }}>No live audit entries for this filter yet.</p>
+              ) : (
+                <div className="admin-logs-list">
+                  {filteredLogs.slice(0, 20).map((log) => (
+                    <div key={log.id} className="admin-log-item">
+                      <span className="admin-pill">{log.source}</span>
+                      <div style={{ flex: 1 }}>
+                        <strong>{log.title}</strong> — {log.message}
+                      </div>
+                      <small>{new Date(log.timestamp).toLocaleTimeString('en-IN')}</small>
                     </div>
-                    <span style={{ fontSize: 11.5, color: '#64748b' }}>
-                      {new Date(l.timestamp).toLocaleTimeString('en-IN', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
-          </>
+          </div>
         )}
 
-        {activeTab === 'openline' && (
+        {activeTab === 'calendar' && (
+          <AdminCalendarTab
+            bookings={bookings}
+            notify={notify}
+            onReload={loadDashboard}
+            onOpenRx={handleOpenRx}
+            onPlaceCall={handlePlaceCall}
+            onSendSms={handleSendBookingSms}
+            onSendWhatsApp={handleSendBookingWhatsApp}
+          />
+        )}
+
+        {activeTab === 'livecalls' && (
+          <LiveCallStudioTab callLogs={calls} notify={notify} onPlaceCall={handlePlaceCall} />
+        )}
+
+        {activeTab === 'smswhatsapp' && (
+          <SmsWhatsAppTab
+            bookings={bookings}
+            smsLogs={smsLogs}
+            whatsappLogs={whatsappLogs}
+            whatsappStatus={whatsappStatus}
+            smsConfig={smsConfig}
+            notify={notify}
+            onReload={loadDashboard}
+          />
+        )}
+
+        {activeTab === 'sheets' && (
+          <GoogleSheetsTab
+            googleConfig={googleConfig}
+            googleAuthStatus={googleAuthStatus}
+            sheetStatus={sheetStatus}
+            bookings={bookings}
+            notify={notify}
+            onReload={loadDashboard}
+          />
+        )}
+
+        {activeTab === 'voice' && (
+          <VoiceSettingsTab
+            openlineConfig={openlineConfig}
+            openlineStatus={openlineStatus}
+            elevenLabsConfig={elevenLabsConfig}
+            notify={notify}
+            onReload={loadDashboard}
+          />
+        )}
+
+        {activeTab === 'doctors' && (
           <div className="admin-panel">
             <div className="admin-panel-head">
-              <div>
-                <div className="admin-header-tag">Hardware SIM Telephony Bridge</div>
-                <h2 style={{ fontSize: 30, color: '#193d81', margin: '4px 0' }}>
-                  OpenLine / JK AutoLink Cellular Gateway
-                </h2>
-                <p style={{ margin: 0, fontSize: 13.5, color: '#64748b' }}>
-                  Direct physical SIM calling via Nothing Phone (2a) · Gemini Live AI Voice · 16 kHz Full-Duplex PCM
-                </p>
-              </div>
-              <button
-                type="button"
-                className="btn1"
-                onClick={async () => {
-                  const status = await onProbeGateway?.();
-                  notify(
-                    status?.online
-                      ? 'Hardware SIM Gateway Connected (Port 8989)!'
-                      : 'Local Port 8989 offline — Interactive Virtual SIM Mode active.'
-                  );
-                }}
-              >
-                🔄 Probe Gateway
-              </button>
+              <h3>🩺 Active Roy Hospital Consultants ({CONSULTANTS.length})</h3>
             </div>
-
-            <div className="openline-chips-row" style={{ marginTop: 14 }}>
-              <span className="openline-chip active">
-                <span className="openline-dot-green" /> {gatewayStatus.device?.name || 'Nothing Phone (2a)'}
-              </span>
-              <span className="openline-chip">📶 {gatewayStatus.device?.carrier || 'JIO 4G'}</span>
-              <span className="openline-chip">🔋 {gatewayStatus.device?.battery || 98}%</span>
-              <span className="openline-chip">🎙️ 16 kHz PCM · Live AI</span>
-              <span className="openline-chip">⚡ Port 8989</span>
+            <div className="dir-list">
+              {CONSULTANTS.map((doc) => {
+                const bookedCount = activeBookings.filter((b) => b.doctorId === doc.id).length;
+                return (
+                  <div key={doc.id} className="dir-doctor-row">
+                    <div className="dir-doctor-left">
+                      <img src={doc.image} alt={doc.name} className="dir-doctor-avatar" />
+                      <div>
+                        <h4>{doc.name}</h4>
+                        <div className="dir-doctor-spec">{doc.department} · {doc.location}</div>
+                        <div className="dir-doctor-qual">{doc.schedule} · Fee: {doc.fee} · Active OPD Slots: {bookedCount}</div>
+                      </div>
+                    </div>
+                    <span className="admin-pill">Slots: {(doc.slots || []).join(', ')}</span>
+                  </div>
+                );
+              })}
             </div>
-
-            <div className="admin-analytics-grid" style={{ marginTop: 20, gridTemplateColumns: '1fr 1fr' }}>
-              <form onSubmit={handleDialSubmit} className="admin-chart-card">
-                <h4 style={{ marginBottom: 12 }}>📞 Place Outbound OpenLine AI Call</h4>
-                <input
-                  type="text"
-                  className="ph-input"
-                  placeholder="Patient Name"
-                  value={dialName}
-                  onChange={(e) => setDialName(e.target.value)}
-                  required
-                />
-                <input
-                  type="tel"
-                  className="ph-input"
-                  placeholder="10-digit Mobile Number"
-                  maxLength={10}
-                  value={dialPhone}
-                  onChange={(e) => setDialPhone(e.target.value)}
-                  required
-                />
-                <input
-                  type="text"
-                  className="ph-input"
-                  placeholder="Call Script / Reason"
-                  value={dialReason}
-                  onChange={(e) => setDialReason(e.target.value)}
-                />
-                <button type="submit" className="btn2" style={{ width: '100%' }}>
-                  Dial Patient via OpenLine SIM
-                </button>
-              </form>
-
-              <div className="admin-chart-card">
-                <h4 style={{ marginBottom: 12 }}>⚙️ Gateway Connection Settings</h4>
-                <label className="slot-field-label">OpenLine Server URL</label>
-                <input
-                  type="text"
-                  className="ph-input"
-                  value={medguardState.openlineUrl}
-                  onChange={(e) =>
-                    onUpdateGatewayConfig?.({
-                      openlineUrl: e.target.value,
-                      openlineApiKey: medguardState.openlineApiKey,
-                    })
-                  }
-                />
-                <label className="slot-field-label">Gateway Bearer Key</label>
-                <input
-                  type="password"
-                  className="ph-input"
-                  value={medguardState.openlineApiKey}
-                  onChange={(e) =>
-                    onUpdateGatewayConfig?.({
-                      openlineUrl: medguardState.openlineUrl,
-                      openlineApiKey: e.target.value,
-                    })
-                  }
-                />
-                <button
-                  type="button"
-                  className="btn1"
-                  style={{ width: '100%' }}
-                  onClick={() => setShowGatewayIframe((v) => !v)}
-                >
-                  {showGatewayIframe ? 'Hide Live Console Iframe' : 'Show Live Console Iframe (localhost:8989)'}
-                </button>
-              </div>
-            </div>
-
-            {showGatewayIframe && (
-              <div style={{ marginTop: 20, borderRadius: 12, overflow: 'hidden', border: '1px solid #d5e0f5' }}>
-                <iframe
-                  title="OpenLine Web Control Console"
-                  src={medguardState.openlineUrl}
-                  style={{ width: '100%', height: 520, border: 'none', display: 'block' }}
-                />
-              </div>
-            )}
           </div>
         )}
 
         {activeTab === 'prescriptions' && (
           <div className="admin-panel">
             <div className="admin-panel-head">
-              <h3>💊 Digital Prescriptions ({medguardState.prescriptions.length})</h3>
+              <h3>💊 Digital Prescriptions ({prescriptions.length})</h3>
               <button type="button" className="btn2" onClick={() => handleOpenRx(null)}>
                 + Write New Prescription
               </button>
             </div>
-            <div style={{ display: 'grid', gap: 16, marginTop: 14 }}>
-              {medguardState.prescriptions.map((rx) => (
-                <div key={rx.id} className="admin-chart-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
-                    <div>
-                      <strong style={{ fontSize: 17, color: '#193d81' }}>{rx.patientName}</strong>
-                      <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                        {rx.doctorName} · {rx.date} · Ref #{rx.id}
+            {prescriptions.length === 0 ? (
+              <p style={{ fontSize: 14, color: '#64748b' }}>
+                No prescriptions published yet. Click &quot;+ Write New Prescription&quot; to issue one.
+              </p>
+            ) : (
+              <div style={{ display: 'grid', gap: 16, marginTop: 14 }}>
+                {prescriptions.map((rx) => (
+                  <div key={rx.id} className="admin-chart-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 8 }}>
+                      <div>
+                        <strong style={{ fontSize: 17, color: '#193d81' }}>{rx.patientName}</strong>
+                        <div style={{ fontSize: 12.5, color: '#64748b' }}>
+                          {rx.doctorName} · {rx.date} · Ref #{rx.id}
+                        </div>
                       </div>
+                      <span className="admin-status-badge confirmed">{rx.diagnosis}</span>
                     </div>
-                    <span className="admin-status-badge confirmed">{rx.diagnosis}</span>
+                    <div style={{ display: 'grid', gap: 6, background: '#f8faff', padding: 12, borderRadius: 8, fontSize: 13 }}>
+                      {(rx.medicines || []).map((m, idx) => (
+                        <div key={idx}>
+                          <strong>{m.name}</strong> — {m.dosage} · {m.duration} ({m.instructions})
+                        </div>
+                      ))}
+                    </div>
+                    {rx.notes && (
+                      <p style={{ margin: '10px 0 0', fontSize: 13, color: '#474747' }}>
+                        <strong>Notes:</strong> {rx.notes}
+                      </p>
+                    )}
                   </div>
-                  <div style={{ display: 'grid', gap: 6, background: '#f8faff', padding: 12, borderRadius: 8, fontSize: 13 }}>
-                    {rx.medicines.map((m, idx) => (
-                      <div key={idx}>
-                        <strong>{m.name}</strong> — {m.dosage} · {m.duration} ({m.instructions})
-                      </div>
-                    ))}
-                  </div>
-                  <p style={{ margin: '10px 0 0', fontSize: 13, color: '#474747' }}>
-                    <strong>Doctor Notes:</strong> {rx.notes}
-                  </p>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === 'enquiries' && (
+          <div className="admin-panel">
+            <div className="admin-panel-head">
+              <h3>✉️ Patient &amp; Billing Enquiries ({enquiries.length})</h3>
             </div>
+            {enquiries.length === 0 ? (
+              <p style={{ fontSize: 14, color: '#64748b' }}>No patient enquiries submitted yet.</p>
+            ) : (
+              <div className="admin-table-wrap">
+                <table className="admin-table">
+                  <thead>
+                    <tr>
+                      <th>Type / Status</th>
+                      <th>Name &amp; Contact</th>
+                      <th>Subject / Message</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {enquiries.map((enq) => (
+                      <tr key={enq.id}>
+                        <td>
+                          <span className="admin-pill">{enq.type}</span>
+                          <div style={{ marginTop: 4 }}>
+                            <span className={`admin-status-badge ${enq.status === 'Resolved' ? 'confirmed' : 'cancelled'}`}>
+                              {enq.status || 'Open'}
+                            </span>
+                          </div>
+                        </td>
+                        <td>
+                          <strong>{enq.name}</strong>
+                          <div style={{ fontSize: 12, color: '#64748b' }}>
+                            {enq.phone} {enq.email ? `· ${enq.email}` : ''}
+                          </div>
+                          <div style={{ fontSize: 11, color: '#64748b' }}>{new Date(enq.createdAt).toLocaleString('en-IN')}</div>
+                        </td>
+                        <td>
+                          <strong>{enq.subject}</strong>
+                          <div style={{ fontSize: 12.5, color: '#474747' }}>{enq.message}</div>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              className="admin-mini-btn call"
+                              onClick={() => handlePlaceCall({ patientName: enq.name, phone: enq.phone, reason: enq.subject })}
+                            >
+                              Call
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-mini-btn rx"
+                              onClick={async () => {
+                                await updateEnquiryApi(enq.id, { status: enq.status === 'Resolved' ? 'Open' : 'Resolved' });
+                                await loadDashboard();
+                              }}
+                            >
+                              {enq.status === 'Resolved' ? 'Reopen' : 'Resolve'}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         )}
       </section>
+
+      {/* Expandable Patient Clinical Dossier Modal */}
+      {dossierBooking && (
+        <div className="ph-modal-backdrop" onClick={() => setDossierBooking(null)}>
+          <div className="ph-modal-card" style={{ maxWidth: 620 }} onClick={(e) => e.stopPropagation()}>
+            <div className="ph-modal-header">
+              <h3>Patient Dossier · #{dossierBooking.id}</h3>
+              <button type="button" className="ph-modal-close" onClick={() => setDossierBooking(null)}>✕</button>
+            </div>
+            <div style={{ display: 'grid', gap: 10, fontSize: 13.5 }}>
+              <div className="admin-chart-card">
+                <strong>{dossierBooking.patientName}</strong> ({dossierBooking.age || 'Age N/A'} · {dossierBooking.gender || 'N/A'})<br />
+                <span>Mobile: <strong>{dossierBooking.phone}</strong> · Email: {dossierBooking.email || '—'}</span><br />
+                <span>Doctor: <strong>{dossierBooking.doctorName}</strong> ({dossierBooking.department})</span><br />
+                <span>Schedule: <strong>{dossierBooking.date} at {dossierBooking.slot}</strong> · {dossierBooking.consultType}</span><br />
+                <span>Sync: {dossierBooking.sheetSynced ? '✓ Google Sheet' : 'Local Only'} · {dossierBooking.calendarEventId ? `Calendar ID ${dossierBooking.calendarEventId}` : 'No GCal event ID'}</span>
+              </div>
+              <label className="slot-field-label" style={{ marginBottom: 0 }}>Staff / Coordinator Internal Notes</label>
+              <textarea
+                className="ph-textarea"
+                style={{ height: 84, marginBottom: 0 }}
+                value={dossierNotes}
+                onChange={(e) => setDossierNotes(e.target.value)}
+                placeholder="Arrival confirmation, diagnostic prep, follow-up notes..."
+              />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn2" onClick={handleSaveDossierNotes}>Save Dossier Notes</button>
+                <button type="button" className="admin-mini-btn sms" onClick={() => handleSendBookingSms(dossierBooking)}>Send Reservation SMS</button>
+                <button type="button" className="admin-mini-btn wa" onClick={() => handleSendBookingWhatsApp(dossierBooking)}>Send WhatsApp</button>
+                <a href={`/api/appointments/${encodeURIComponent(dossierBooking.id)}/ics`} className="admin-mini-btn info" style={{ textDecoration: 'none' }}>Download .ics</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Write Prescription Modal */}
       {rxTarget && (
@@ -739,9 +907,7 @@ export default function AdminPage({
           <div className="ph-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="ph-modal-header">
               <h3>Write Digital Prescription</h3>
-              <button type="button" className="ph-modal-close" onClick={() => setRxTarget(null)}>
-                ✕
-              </button>
+              <button type="button" className="ph-modal-close" onClick={() => setRxTarget(null)}>✕</button>
             </div>
             <form onSubmit={handleRxSubmit}>
               <input
@@ -755,7 +921,7 @@ export default function AdminPage({
               <input
                 type="email"
                 className="ph-input"
-                placeholder="Patient Email (optional)"
+                placeholder="Patient Email (optional — auto-emails if Gmail OAuth connected)"
                 value={rxForm.patientEmail}
                 onChange={(e) => setRxForm({ ...rxForm, patientEmail: e.target.value })}
               />
@@ -768,10 +934,11 @@ export default function AdminPage({
                 required
               />
               <label className="slot-field-label">
-                Medicines (Name | Dosage | Duration | Instructions)
+                Medicines (one per line: Name | Dosage | Duration | Instructions)
               </label>
               <textarea
                 className="ph-textarea"
+                placeholder="Paracetamol 500mg | 1 tab | 5 days | After meals"
                 value={rxForm.medicinesText}
                 onChange={(e) => setRxForm({ ...rxForm, medicinesText: e.target.value })}
                 required
@@ -779,13 +946,12 @@ export default function AdminPage({
               <textarea
                 className="ph-textarea"
                 style={{ height: 74 }}
-                placeholder="Doctor's Notes"
+                placeholder="Doctor's Clinical Notes"
                 value={rxForm.notes}
                 onChange={(e) => setRxForm({ ...rxForm, notes: e.target.value })}
-                required
               />
               <button type="submit" className="btn2" style={{ width: '100%' }}>
-                Publish Prescription
+                Publish &amp; Sync Prescription
               </button>
             </form>
           </div>
@@ -794,3 +960,5 @@ export default function AdminPage({
     </main>
   );
 }
+
+export default AdminPage;

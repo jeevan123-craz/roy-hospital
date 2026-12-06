@@ -73,11 +73,6 @@ export default function Header({
               <span>OpenLine AI</span>
             </button>
 
-            <Link to="/admin" className="admin-top-btn" title="Open Hospital Admin Portal">
-              <i className="fa-solid fa-shield-halved" />
-              <span>Admin</span>
-            </Link>
-
             <div className="location-dropdown" ref={locRef}>
               <button
                 type="button"
@@ -306,7 +301,6 @@ export default function Header({
                 { label: 'Gallery', to: '/gallery' },
                 { label: 'Blogs', to: '/blogs' },
                 { label: 'Contact Us', to: '/contact' },
-                { label: 'Admin Portal', to: '/admin' },
               ].map((link) => (
                 <Link
                   key={link.to}

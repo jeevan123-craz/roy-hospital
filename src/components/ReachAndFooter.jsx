@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EyebrowLineDot } from './BrandSvg';
+import { submitEnquiryApi } from '../data/medguardStore';
 
 export function ReachOutSection({ locationInfo }) {
   const [form, setForm] = useState({
@@ -11,15 +12,33 @@ export function ReachOutSection({ locationInfo }) {
     message: '',
   });
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.phone.trim()) return;
-    setSubmitted(true);
-    setTimeout(() => {
-      setSubmitted(false);
+    setSubmitting(true);
+    setError('');
+    try {
+      await submitEnquiryApi({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        subject: form.subject.trim() || 'General Contact Enquiry',
+        message: form.message.trim(),
+        type: 'Contact Enquiry',
+      });
+      setSubmitted(true);
       setForm({ name: '', email: '', phone: '', subject: '', message: '' });
-    }, 3500);
+      setTimeout(() => {
+        setSubmitted(false);
+      }, 4500);
+    } catch (err) {
+      setError(err.message || 'Unable to submit enquiry right now.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -101,8 +120,11 @@ export function ReachOutSection({ locationInfo }) {
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
                   required
                 />
-                <button type="submit" className="reach-submit-btn">
-                  Submit
+                {error && (
+                  <p style={{ color: '#ffd4d4', fontSize: 13, margin: '4px 0 8px' }}>{error}</p>
+                )}
+                <button type="submit" className="reach-submit-btn" disabled={submitting}>
+                  {submitting ? 'Submitting...' : 'Submit'}
                 </button>
               </form>
             )}
@@ -230,7 +252,6 @@ export function Footer({ locationInfo, onOpenOpenLine }) {
                 <li><Link to="/corporate-tie-up">Corporate Tie-up</Link></li>
                 <li><Link to="/career">Career</Link></li>
                 <li><Link to="/appointment-request">Appointment Request</Link></li>
-                <li><Link to="/admin">Admin &amp; MedGuard Portal</Link></li>
                 <li>
                   <button
                     type="button"
