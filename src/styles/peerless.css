@@ -69,9 +69,9 @@ img {
 
 .ph-container {
   width: 100%;
-  max-width: 1320px;
+  max-width: 1260px;
   margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 22px;
 }
 
 .stay-grid > *,
@@ -522,6 +522,8 @@ img {
   height: 100%;
   display: flex;
   align-items: center;
+  padding-left: 52px;
+  padding-right: 52px;
 }
 
 .hero-text-box {
@@ -899,7 +901,7 @@ img {
 
 .about-banner-rounded {
   width: 100%;
-  height: 390px;
+  height: 430px;
   border-radius: 22px;
   overflow: hidden;
   position: relative;
@@ -910,7 +912,7 @@ img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 22%;
+  object-position: center 8%;
 }
 
 .about-content-grid {
