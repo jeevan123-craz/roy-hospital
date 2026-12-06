@@ -33,7 +33,7 @@ export function ReachOutSection({ locationInfo }) {
 
         <div className="reach-grid">
           {/* Left Navy Form Card */}
-          <div className="reach-form-card">
+          <div className="reach-form-card" data-reveal="left">
             <h3>Get In Touch With Us</h3>
             <p>
               Please fill out the form below for any queries and we will get back to you within
@@ -109,7 +109,7 @@ export function ReachOutSection({ locationInfo }) {
           </div>
 
           {/* Right Connect & Follow Us */}
-          <div className="connect-block" style={{ paddingTop: 6 }}>
+          <div className="connect-block" style={{ paddingTop: 6 }} data-reveal="right" data-delay="1">
             <h4>Connect</h4>
             <div className="connect-list">
               <a
@@ -268,8 +268,9 @@ export function Footer({ locationInfo }) {
                     <text x="122" y="176" fontSize="8.5" fontWeight="700" fill="#64748b">
                       Panchasayar Rd
                     </text>
-                    {/* Hospital Pin */}
+                    {/* Hospital Pin with Radar Ping */}
                     <g transform="translate(178, 86)">
+                      <circle cx="0" cy="24" r="14" fill="#b90808" fillOpacity="0.24" className="map-radar-pulse" />
                       <circle cx="0" cy="24" r="14" fill="#193d81" fillOpacity="0.18" />
                       <path
                         d="M0 24 C-12 10 -15 -4 -15 -10 C-15 -19 -8 -26 0 -26 C8 -26 15 -19 15 -10 C15 -4 12 10 0 24 Z"

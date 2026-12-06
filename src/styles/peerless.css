@@ -2539,3 +2539,696 @@ img {
     align-items: flex-start;
   }
 }
+
+
+/* ==================== ENHANCED ANIMATIONS & MERGED PHOTO BLENDING ==================== */
+@keyframes heroKenBurns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.075) translate3d(-1.2%, -0.8%, 0);
+  }
+}
+
+@keyframes heroTextIn {
+  0% {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes badgeFloatIn {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes floatSlowReverse {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+@keyframes goldPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(228, 164, 0, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 13px rgba(228, 164, 0, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(228, 164, 0, 0);
+  }
+}
+
+@keyframes botBreath {
+  0% {
+    box-shadow: 0 8px 26px rgba(16, 40, 92, 0.24), 0 0 0 0 rgba(25, 61, 129, 0.35);
+  }
+  70% {
+    box-shadow: 0 8px 26px rgba(16, 40, 92, 0.24), 0 0 0 16px rgba(25, 61, 129, 0);
+  }
+  100% {
+    box-shadow: 0 8px 26px rgba(16, 40, 92, 0.24), 0 0 0 0 rgba(25, 61, 129, 0);
+  }
+}
+
+@keyframes sheenSweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  55%,
+  100% {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@keyframes orbDrift {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(24px, -18px) scale(1.08);
+  }
+}
+
+@keyframes cardPopIn {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes radarPing {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes ecgPulse {
+  0% {
+    stroke-dashoffset: 240;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Global Scroll Reveal States */
+[data-reveal] {
+  opacity: 0;
+  transition: opacity 0.72s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+[data-reveal='up'] {
+  transform: translateY(28px);
+}
+
+[data-reveal='left'] {
+  transform: translateX(-32px);
+}
+
+[data-reveal='right'] {
+  transform: translateX(32px);
+}
+
+[data-reveal='zoom'] {
+  transform: scale(0.94);
+}
+
+[data-reveal='fade'] {
+  transform: none;
+}
+
+[data-reveal].is-revealed {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+[data-delay='1'] {
+  transition-delay: 0.08s;
+}
+[data-delay='2'] {
+  transition-delay: 0.16s;
+}
+[data-delay='3'] {
+  transition-delay: 0.24s;
+}
+[data-delay='4'] {
+  transition-delay: 0.32s;
+}
+[data-delay='5'] {
+  transition-delay: 0.4s;
+}
+
+/* ==================== MERGED HERO PHOTOGRAPHY & CHOREOGRAPHY ==================== */
+.hero-banner-section {
+  background: radial-gradient(circle at 18% 35%, #ffffff 0%, #eaf0fd 48%, #dce7fc 100%);
+}
+
+.hero-banner-section::before,
+.hero-banner-section::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+  filter: blur(50px);
+  animation: orbDrift 11s ease-in-out infinite;
+}
+
+.hero-banner-section::before {
+  width: 340px;
+  height: 340px;
+  top: -90px;
+  left: -60px;
+  background: rgba(25, 61, 129, 0.08);
+}
+
+.hero-banner-section::after {
+  width: 280px;
+  height: 280px;
+  bottom: -90px;
+  right: 20%;
+  background: rgba(185, 8, 8, 0.06);
+  animation-delay: -5s;
+}
+
+.hero-slide.is-active .hero-slide-bg {
+  animation: heroKenBurns 14s ease-in-out infinite alternate;
+}
+
+/* Feathered edge masking so hero photos dissolve smoothly into background */
+.hero-slide-bg.mask-right {
+  -webkit-mask-image: linear-gradient(
+      90deg,
+      transparent 4%,
+      rgba(0, 0, 0, 0.4) 24%,
+      rgba(0, 0, 0, 0.92) 50%,
+      #000 84%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(
+      90deg,
+      transparent 4%,
+      rgba(0, 0, 0, 0.4) 24%,
+      rgba(0, 0, 0, 0.92) 50%,
+      #000 84%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.hero-slide-bg.mask-left {
+  -webkit-mask-image: linear-gradient(
+      270deg,
+      transparent 4%,
+      rgba(0, 0, 0, 0.4) 24%,
+      rgba(0, 0, 0, 0.92) 52%,
+      #000 84%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(
+      270deg,
+      transparent 4%,
+      rgba(0, 0, 0, 0.4) 24%,
+      rgba(0, 0, 0, 0.92) 52%,
+      #000 84%,
+      transparent 100%
+    ),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 88%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.hero-slide.is-active .hero-text-box > * {
+  animation: heroTextIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-slide.is-active .hero-badge-item,
+.hero-slide.is-active .hero-badges-row > div {
+  animation: badgeFloatIn 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hero-slide.is-active .hero-badges-row > *:nth-child(1) {
+  animation-delay: 0.14s;
+}
+.hero-slide.is-active .hero-badges-row > *:nth-child(2) {
+  animation-delay: 0.24s;
+}
+.hero-slide.is-active .hero-badges-row > *:nth-child(3) {
+  animation-delay: 0.34s;
+}
+.hero-slide.is-active .hero-badges-row > *:nth-child(4) {
+  animation-delay: 0.44s;
+}
+
+.hero-dots-indicator {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: flex;
+  gap: 8px;
+}
+
+.hero-dot-pill {
+  width: 10px;
+  height: 8px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(25, 61, 129, 0.28);
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.28s ease;
+}
+
+.hero-dot-pill.active {
+  width: 30px;
+  background: var(--ph-navy);
+}
+
+/* ==================== SIMPLE PROCESS FEATHERED PHOTOS ==================== */
+.process-img-box {
+  border-radius: 16px;
+  box-shadow: none;
+  background: radial-gradient(circle, rgba(228, 237, 255, 0.6) 0%, transparent 72%);
+  -webkit-mask-image: radial-gradient(ellipse 92% 92% at 50% 46%, #000 56%, rgba(0, 0, 0, 0.6) 76%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 92% at 50% 46%, #000 56%, rgba(0, 0, 0, 0.6) 76%, transparent 100%);
+}
+
+.process-step-badge {
+  animation: goldPulse 2.6s infinite;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.process-card:hover .process-step-badge {
+  transform: scale(1.14) rotate(-8deg);
+}
+
+.process-card {
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.process-card:hover {
+  transform: translateY(-6px);
+}
+
+.helpdesk-card {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(228, 164, 0, 0.14);
+  transition: transform 0.32s ease, box-shadow 0.32s ease;
+}
+
+.helpdesk-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 40px rgba(228, 164, 0, 0.22);
+}
+
+/* ==================== ABOUT SECTION BLENDED PANORAMA & METRICS ==================== */
+.about-section {
+  position: relative;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+}
+
+.about-banner-frame {
+  position: relative;
+}
+
+.about-banner-glow {
+  position: absolute;
+  inset: -16px 6%;
+  background: radial-gradient(ellipse at center, rgba(216, 234, 255, 0.85) 0%, transparent 72%);
+  filter: blur(24px);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.about-banner-rounded {
+  position: relative;
+  z-index: 1;
+  box-shadow: none;
+  border-radius: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 66%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%),
+    linear-gradient(180deg, transparent 0%, #000 10%, #000 66%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.about-banner-rounded img {
+  animation: heroKenBurns 18s ease-in-out infinite alternate;
+}
+
+.about-stats-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.about-stat-pill {
+  background: linear-gradient(145deg, #ffffff 0%, #eff5ff 100%);
+  border: 1px solid #d9e5fb;
+  border-radius: 12px;
+  padding: 16px 18px;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(25, 61, 129, 0.06);
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.about-stat-pill:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 26px rgba(25, 61, 129, 0.12);
+}
+
+.about-stat-num {
+  font-family: 'Rajdhani', sans-serif !important;
+  font-size: 32px;
+  font-weight: 800;
+  color: var(--ph-navy);
+  line-height: 1;
+}
+
+.about-stat-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ph-red);
+  margin-top: 4px;
+}
+
+/* ==================== MERGED SECTION PHOTO BACKDROPS ==================== */
+.section-merged-backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.14;
+  filter: blur(1px) saturate(0.85);
+  pointer-events: none;
+  z-index: 0;
+  -webkit-mask-image: radial-gradient(ellipse 95% 90% at 72% 50%, #000 20%, transparent 88%);
+  mask-image: radial-gradient(ellipse 95% 90% at 72% 50%, #000 20%, transparent 88%);
+  animation: heroKenBurns 22s ease-in-out infinite alternate;
+}
+
+.patient-service-section > .ph-container,
+.departments-section > .ph-container,
+.blogs-section > .ph-container {
+  position: relative;
+  z-index: 2;
+}
+
+.departments-section,
+.blogs-section {
+  position: relative;
+  overflow: hidden;
+}
+
+.patient-service-card {
+  position: relative;
+  overflow: hidden;
+  backdrop-filter: blur(8px);
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.patient-service-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: translateX(-160%) skewX(-22deg);
+  pointer-events: none;
+}
+
+.patient-service-card:hover::after {
+  animation: sheenSweep 0.85s ease forwards;
+}
+
+.patient-service-card:hover .ps-icon-circle {
+  background: var(--ph-red);
+  color: var(--ph-white);
+  transform: scale(1.08) rotate(6deg);
+}
+
+.ps-icon-circle {
+  transition: all 0.28s ease;
+}
+
+/* ==================== INTERNATIONAL COLLAGE SOFT BLEND & FLOAT ==================== */
+.intl-collage-main,
+.intl-collage-sub {
+  -webkit-mask-image: radial-gradient(ellipse 95% 95% at 50% 50%, #000 62%, rgba(0, 0, 0, 0.7) 82%, transparent 100%);
+  mask-image: radial-gradient(ellipse 95% 95% at 50% 50%, #000 62%, rgba(0, 0, 0, 0.7) 82%, transparent 100%);
+}
+
+.intl-collage-main {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+.intl-collage-sub:first-child {
+  animation: floatSlowReverse 6.5s ease-in-out infinite;
+}
+
+.intl-collage-sub:last-child {
+  animation: floatSlow 7.5s ease-in-out infinite;
+}
+
+.intl-collage img {
+  transition: transform 0.6s ease;
+}
+
+.intl-collage-main:hover img,
+.intl-collage-sub:hover img {
+  transform: scale(1.06);
+}
+
+.intl-feature-card {
+  transition: transform 0.28s ease, box-shadow 0.28s ease;
+}
+
+.intl-feature-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 10px 24px rgba(185, 8, 8, 0.12);
+}
+
+/* ==================== CONSULTANTS BLENDED PORTRAITS & ANIMATION ==================== */
+.consultant-card {
+  animation: cardPopIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.consultant-card:nth-child(1) {
+  animation-delay: 0.04s;
+}
+.consultant-card:nth-child(2) {
+  animation-delay: 0.12s;
+}
+.consultant-card:nth-child(3) {
+  animation-delay: 0.2s;
+}
+.consultant-card:nth-child(4) {
+  animation-delay: 0.28s;
+}
+
+.consultant-avatar-ring {
+  position: relative;
+  padding: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 55%, rgba(25, 61, 129, 0.12) 100%);
+  margin-bottom: 16px;
+  transition: transform 0.35s ease, box-shadow 0.35s ease;
+}
+
+.consultant-card:hover .consultant-avatar-ring {
+  transform: translateY(-6px);
+  box-shadow: 0 14px 32px rgba(25, 61, 129, 0.18);
+}
+
+.consultant-avatar {
+  margin-bottom: 0;
+  -webkit-mask-image: radial-gradient(circle, #000 64%, rgba(0, 0, 0, 0.82) 82%, transparent 100%);
+  mask-image: radial-gradient(circle, #000 64%, rgba(0, 0, 0, 0.82) 82%, transparent 100%);
+}
+
+/* ==================== DEPARTMENTS TAB POP ANIMATION ==================== */
+.dept-card {
+  animation: cardPopIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dept-card:nth-child(3n + 1) {
+  animation-delay: 0.04s;
+}
+.dept-card:nth-child(3n + 2) {
+  animation-delay: 0.1s;
+}
+.dept-card:nth-child(3n + 3) {
+  animation-delay: 0.16s;
+}
+
+.dept-find-btn span {
+  display: inline-block;
+  transition: transform 0.2s ease;
+}
+
+.dept-card:hover .dept-find-btn span {
+  transform: translateX(5px);
+}
+
+/* ==================== EDITORIAL CASE CARDS WITH MERGED PHOTOS ==================== */
+.editorial-case-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.editorial-case-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 16px 36px rgba(25, 61, 129, 0.12);
+}
+
+.editorial-merged-bg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 68%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.15;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.4s ease, transform 0.7s ease;
+  -webkit-mask-image: radial-gradient(ellipse 90% 95% at 88% 45%, #000 10%, transparent 82%);
+  mask-image: radial-gradient(ellipse 90% 95% at 88% 45%, #000 10%, transparent 82%);
+}
+
+.editorial-case-card:hover .editorial-merged-bg {
+  opacity: 0.25;
+  transform: scale(1.06);
+}
+
+.editorial-case-card > *:not(.editorial-merged-bg) {
+  position: relative;
+  z-index: 2;
+}
+
+/* Peerless / Roy One Banner Gloss Sweep */
+.peerless-one-banner::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 35%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.32), transparent);
+  animation: sheenSweep 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ==================== TESTIMONIALS & BLOGS PHOTO MERGE ==================== */
+.testimonial-card {
+  animation: cardPopIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: transform 0.28s ease, box-shadow 0.28s ease;
+}
+
+.testimonial-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 30px rgba(25, 61, 129, 0.12);
+}
+
+.blog-thumb {
+  box-shadow: none;
+  -webkit-mask-image: linear-gradient(180deg, #000 62%, rgba(0, 0, 0, 0.7) 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 62%, rgba(0, 0, 0, 0.7) 84%, transparent 100%);
+}
+
+.blog-card {
+  transition: transform 0.3s ease;
+}
+
+.blog-card:hover {
+  transform: translateY(-5px);
+}
+
+/* ==================== REACH OUT & FLOATING WIDGET MOTION ==================== */
+.ph-input:focus,
+.ph-textarea:focus {
+  border-color: var(--ph-gold);
+  box-shadow: 0 0 0 3px rgba(228, 164, 0, 0.25);
+}
+
+.ph-chatbot-launcher {
+  animation: botBreath 2.8s infinite;
+}
+
+.map-radar-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: radarPing 2.2s ease-out infinite;
+}
+
+@media (max-width: 860px) {
+  .about-stats-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

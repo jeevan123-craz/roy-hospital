@@ -15,7 +15,7 @@ export default function InternationalSection({ locationInfo }) {
       <div className="ph-container">
         <div className="international-grid">
           {/* Left 3-photo asymmetric collage */}
-          <div className="intl-collage">
+          <div className="intl-collage" data-reveal="left">
             <div className="intl-collage-main">
               <img src="/images/intl-1.jpg" alt="International patient clinical care" />
             </div>
@@ -30,7 +30,7 @@ export default function InternationalSection({ locationInfo }) {
           </div>
 
           {/* Right features & CTA */}
-          <div>
+          <div data-reveal="right" data-delay="1">
             <div className="ph-eyebrow-wrap">
               <span className="ph-eyebrow">International Patient</span>
               <EyebrowLineDot />
@@ -38,8 +38,13 @@ export default function InternationalSection({ locationInfo }) {
             <h2 className="ph-section-title">Facilities for International Patients</h2>
 
             <div className="intl-features-grid">
-              {INTL_FEATURES.map((feat) => (
-                <div key={feat.label} className="intl-feature-card">
+              {INTL_FEATURES.map((feat, idx) => (
+                <div
+                  key={feat.label}
+                  className="intl-feature-card"
+                  data-reveal="up"
+                  data-delay={String(idx + 1)}
+                >
                   <div className="intl-feature-icon">
                     <i className={`fa-solid ${feat.icon}`} />
                   </div>

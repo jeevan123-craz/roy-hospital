@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { HashRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { LOCATIONS } from './data/hospitalData';
+import { useGlobalScrollReveal } from './hooks/useMotion';
 import Header from './components/Header';
 import { Footer } from './components/ReachAndFooter';
 import {
@@ -25,6 +26,7 @@ import {
 
 function ScrollToTop() {
   const { pathname } = useLocation();
+  useGlobalScrollReveal(pathname);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [pathname]);

@@ -9,7 +9,7 @@ export default function CaseAndBannerSection() {
       {/* Case of the Week and Infocus */}
       <section className="case-study-section" aria-label="Case of the Week and Infocus">
         <div className="ph-container">
-          <div style={{ textAlign: 'center', marginBottom: 34 }}>
+          <div style={{ textAlign: 'center', marginBottom: 34 }} data-reveal="up">
             <div className="ph-eyebrow-wrap" style={{ justifyContent: 'center' }}>
               <span className="ph-eyebrow">Case Study</span>
               <EyebrowLineDot />
@@ -21,7 +21,13 @@ export default function CaseAndBannerSection() {
 
           <div className="case-grid">
             {/* Left Card: Case of the Week */}
-            <article className="editorial-case-card">
+            <article className="editorial-case-card" data-reveal="left" data-delay="1">
+              <img
+                src="/images/case-oral-cancer.jpg"
+                alt=""
+                aria-hidden="true"
+                className="editorial-merged-bg"
+              />
               <div className="editorial-case-top">
                 <span className="editorial-badge-red">{CASE_STUDY_CONTENT.badge}</span>
                 <span className="editorial-meta">{CASE_STUDY_CONTENT.meta}</span>
@@ -38,7 +44,13 @@ export default function CaseAndBannerSection() {
             </article>
 
             {/* Right Card: Infocus */}
-            <article className="editorial-case-card">
+            <article className="editorial-case-card" data-reveal="right" data-delay="2">
+              <img
+                src="/images/hero-petct.jpg"
+                alt=""
+                aria-hidden="true"
+                className="editorial-merged-bg"
+              />
               <div className="editorial-case-top">
                 <span className="editorial-badge-red">{INFOCUS_CONTENT.badge}</span>
                 <span className="editorial-meta">{INFOCUS_CONTENT.meta}</span>

@@ -9,7 +9,7 @@ export default function SimpleProcessSection({ locationInfo, onOpenEnquire }) {
       <div className="ph-container">
         <div className="stay-grid">
           {/* Left 8 Cols: 4-Step Simple Process */}
-          <div>
+          <div data-reveal="up">
             <div className="ph-eyebrow-wrap">
               <span className="ph-eyebrow">Simple Process</span>
               <EyebrowLineDot />
@@ -17,8 +17,14 @@ export default function SimpleProcessSection({ locationInfo, onOpenEnquire }) {
             <h2 className="ph-section-title">Helping You Stay Strong</h2>
 
             <div className="process-cards-grid">
-              {PROCESS_STEPS.map((item) => (
-                <Link key={item.step} to={item.to} className="process-card">
+              {PROCESS_STEPS.map((item, idx) => (
+                <Link
+                  key={item.step}
+                  to={item.to}
+                  className="process-card"
+                  data-reveal="up"
+                  data-delay={String(idx + 1)}
+                >
                   <div className="process-img-wrap">
                     <div className="process-img-box">
                       <img src={item.image} alt={item.title} />
@@ -33,7 +39,7 @@ export default function SimpleProcessSection({ locationInfo, onOpenEnquire }) {
           </div>
 
           {/* Right 4 Cols: Cream International Helpdesk Box */}
-          <aside className="helpdesk-card">
+          <aside className="helpdesk-card" data-reveal="right" data-delay="2">
             <div>
               <div className="ph-eyebrow-wrap">
                 <span className="ph-eyebrow">International Patient</span>

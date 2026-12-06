@@ -16,7 +16,7 @@ export default function TestimonialsAndBlogs() {
         <div className="ph-container">
           <div className="testimonial-grid">
             {/* Left Intro */}
-            <div className="testimonial-intro">
+            <div className="testimonial-intro" data-reveal="left">
               <div className="ph-eyebrow-wrap">
                 <span className="ph-eyebrow">Testimonials</span>
                 <EyebrowLineDot />
@@ -47,10 +47,10 @@ export default function TestimonialsAndBlogs() {
             </div>
 
             {/* Right 2-up Carousel Cards */}
-            <div>
+            <div data-reveal="right" data-delay="1">
               <div className="testimonial-cards-pair">
                 {visibleTestimonials.map((item) => (
-                  <div key={item.id} className="testimonial-card">
+                  <div key={`${testPage}-${item.id}`} className="testimonial-card">
                     <div className="testimonial-card-body">
                       <div className="testimonial-quote-mark" aria-hidden="true">
                         &ldquo;
@@ -71,8 +71,14 @@ export default function TestimonialsAndBlogs() {
 
       {/* Recent Blogs Section */}
       <section className="blogs-section" aria-label="Recent Blogs">
+        <img
+          src="/images/blog-screening.jpg"
+          alt=""
+          aria-hidden="true"
+          className="section-merged-backdrop"
+        />
         <div className="ph-container">
-          <div className="section-header-row">
+          <div className="section-header-row" data-reveal="up">
             <div>
               <div className="ph-eyebrow-wrap">
                 <span className="ph-eyebrow">Keeping You Well</span>
@@ -86,8 +92,13 @@ export default function TestimonialsAndBlogs() {
           </div>
 
           <div className="blogs-grid">
-            {BLOGS.map((post) => (
-              <article key={post.slug} className="blog-card">
+            {BLOGS.map((post, idx) => (
+              <article
+                key={post.slug}
+                className="blog-card"
+                data-reveal="up"
+                data-delay={String(idx + 1)}
+              >
                 <Link to={`/blogs/${post.slug}`} className="blog-thumb">
                   <img src={post.image} alt={post.title} />
                 </Link>

@@ -42,16 +42,29 @@ const SERVICE_CARDS = [
 export default function PatientServicesSection() {
   return (
     <section className="patient-service-section" aria-label="Patient Services">
+      <img
+        src="/images/hero-doctors-team.jpg"
+        alt=""
+        aria-hidden="true"
+        className="section-merged-backdrop"
+      />
       <div className="ph-container">
-        <div className="ph-eyebrow-wrap">
-          <span className="ph-eyebrow">Why Choose Us</span>
-          <EyebrowLineDot />
+        <div data-reveal="up">
+          <div className="ph-eyebrow-wrap">
+            <span className="ph-eyebrow">Why Choose Us</span>
+            <EyebrowLineDot />
+          </div>
+          <h2 className="ph-section-title">Patient Services</h2>
         </div>
-        <h2 className="ph-section-title">Patient Services</h2>
 
         <div className="patient-service-grid">
-          {SERVICE_CARDS.map((card) => (
-            <div key={card.title} className="patient-service-card">
+          {SERVICE_CARDS.map((card, idx) => (
+            <div
+              key={card.title}
+              className="patient-service-card"
+              data-reveal="up"
+              data-delay={String(idx + 1)}
+            >
               <div className="ps-icon-circle">
                 <i className={`fa-solid ${card.icon}`} />
               </div>

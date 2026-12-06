@@ -20,8 +20,14 @@ export default function DepartmentsSection({ onFindSpecialists }) {
 
   return (
     <section className="departments-section" aria-label="Departments and Specialities">
+      <img
+        src="/images/hero-petct.jpg"
+        alt=""
+        aria-hidden="true"
+        className="section-merged-backdrop"
+      />
       <div className="ph-container">
-        <div className="departments-header-row">
+        <div className="departments-header-row" data-reveal="up">
           <div>
             <div className="ph-eyebrow-wrap">
               <span className="ph-eyebrow">Clinical Excellence</span>
@@ -50,7 +56,7 @@ export default function DepartmentsSection({ onFindSpecialists }) {
 
         <div className="departments-grid">
           {visibleDepartments.map((dept) => (
-            <article key={dept.id} className="dept-card">
+            <article key={`${activeTab}-${dept.id}`} className="dept-card">
               <div className="dept-card-top">
                 <span className="dept-category-label">{dept.category}</span>
                 {dept.available24x7 && (

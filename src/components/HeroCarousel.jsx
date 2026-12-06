@@ -39,7 +39,9 @@ export default function HeroCarousel() {
             <img
               src={slide.image}
               alt={slide.title || `${slide.titleLine1} ${slide.titleLine2}`}
-              className="hero-slide-bg"
+              className={`hero-slide-bg ${
+                slide.kind === 'overlay-right' ? 'mask-left' : 'mask-right'
+              }`}
               style={{
                 objectPosition:
                   slide.kind === 'overlay-right' ? 'center left' : 'center right',
@@ -176,6 +178,18 @@ export default function HeroCarousel() {
       >
         <i className="fa-solid fa-chevron-right" />
       </button>
+
+      <div className="hero-dots-indicator" aria-label="Hero slide indicator">
+        {HERO_SLIDES.map((s, idx) => (
+          <button
+            key={s.id}
+            type="button"
+            className={`hero-dot-pill ${idx === activeIndex ? 'active' : ''}`}
+            onClick={() => setActiveIndex(idx)}
+            aria-label={`Go to slide ${idx + 1}`}
+          />
+        ))}
+      </div>
     </section>
   );
 }

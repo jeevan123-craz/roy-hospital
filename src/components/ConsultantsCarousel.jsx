@@ -25,7 +25,7 @@ export default function ConsultantsCarousel({ onViewDoctor }) {
   return (
     <section className="consultants-section" aria-label="Our Consultants">
       <div className="ph-container">
-        <div className="section-header-row">
+        <div className="section-header-row" data-reveal="up">
           <div>
             <div className="ph-eyebrow-wrap">
               <span className="ph-eyebrow">Doctors</span>
@@ -40,9 +40,11 @@ export default function ConsultantsCarousel({ onViewDoctor }) {
 
         <div className="consultants-grid">
           {visibleDoctors.map((doc) => (
-            <div key={doc.id} className="consultant-card">
-              <div className="consultant-avatar">
-                <img src={doc.image} alt={doc.name} />
+            <div key={`${page}-${doc.id}`} className="consultant-card">
+              <div className="consultant-avatar-ring">
+                <div className="consultant-avatar">
+                  <img src={doc.image} alt={doc.name} />
+                </div>
               </div>
               <h4>{doc.name}</h4>
               <div className="consultant-specialty">{doc.department}</div>
